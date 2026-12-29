@@ -390,7 +390,15 @@ __CGR_APP_HEAD__
     const b = document.createElement('b'); b.textContent = fmt(v);
     const s = document.createElement('span'); s.textContent = k;
     el.append(b, s); $('stats').append(el);
+    if (k === 'nodes' || k === 'edges') { el.dataset.total = v; el.dataset.kind = k; }
   });
+  // Inside a feature, group or neighbourhood the counts say how much is shown.
+  function syncStats(shown) {
+    $('stats').querySelectorAll('[data-kind]').forEach((el) => {
+      const total = Number(el.dataset.total), n = shown[el.dataset.kind];
+      el.querySelector('b').textContent = n === total ? fmt(total) : fmt(n) + ' of ' + fmt(total);
+    });
+  }
   if (meta.truncated) {
     const banner = $('banner');
     banner.textContent = 'Showing the ' + fmt(meta.shown_nodes) + ' most connected of ' + fmt(meta.total_nodes) +
@@ -581,7 +589,10 @@ __CGR_APP_HEAD__
       const type = state.map ? 'circular' : $('t-layout').value;
       orb.setSettings({ layout: type === 'force' ? { type, options: FORCE } : { type } });
     }
-    orb.data.setup(visibleData());
+    const data = visibleData();
+    if (!state.map) syncStats({ nodes: data.nodes.length, edges: data.edges.length });
+    else syncStats({ nodes: nodes.length, edges: edges.length });
+    orb.data.setup(data);
     applyStyles();
     orb.render(() => {
       if (recenter || firstRender) fitView();
@@ -649,7 +660,7 @@ __CGR_APP_HEAD__
   orb.events.on(Orb.OrbEventType.SIMULATION_STEP, (e) => {
     $('loader-text').textContent = 'Laying out the graph… ' + Math.round((e.progress || 0) * 100) + '%';
     const now = Date.now();
-    if (now - lastStepFit > 500) { lastStepFit = now; if (recenterAfterLayout && !userMoved) fitView(); scheduleNames(); }
+    if (now - lastStepFit > 500) { lastStepFit = now; if ((recenterAfterLayout || state.map) && !userMoved) fitView(); scheduleNames(); }
   });
   orb.events.on(Orb.OrbEventType.TRANSFORM, scheduleNames);
   orb.events.on(Orb.OrbEventType.SIMULATION_END, () => {
@@ -1000,6 +1011,10 @@ __CGR_APP_HEAD__
   // them, so only code files name and join features.
   const NOT_CODE = /\.(md|mdx|txt|rst|json|ya?ml|toml|lock|cfg|ini|csv|svg|png|jpe?g)$/i;
   const NOT_CODE_DIRS = new Set(['docs', 'doc', 'plan', 'plans', 'design', 'questions', 'notes']);
+  // Tests and scripts join the features they exercise but do not name new
+  // ones (a tooling script is not a feature of the app).
+  const NAMING_EXCLUDED = new Set(['tests', 'test', 'scripts', 'script', 'tools', 'bin', 'e2e', 'fixtures', 'benchmarks']);
+  const namesFeatures = (path) => !NAMING_EXCLUDED.has(path.split('/')[0]) && !/(^|\/)(tests?|__tests__)\//.test(path) && !/(\.|_)(test|spec)\.|(^|\/)test_/.test(path);
   const isCodePath = (path) => !NOT_CODE.test(path) && !path.startsWith('.') && !NOT_CODE_DIRS.has(path.split('/')[0]);
   // A few common words for one feature are counted as that feature.
   const ALIASES = { login: 'auth', logout: 'auth', signin: 'auth', signup: 'auth', password: 'auth', oauth: 'auth',
@@ -1021,6 +1036,7 @@ __CGR_APP_HEAD__
     if (VIEW_FILE.test(path)) { if (!viewFiles.has(path)) viewFiles.set(path, new Set()); viewFiles.get(path).add(n.id); }
     if (!isCodePath(path)) return;
     pathById.set(n.id, path);
+    if (!namesFeatures(path)) return;
     new Set(wordsOf(path.replace(/\.[^./]+$/, ''))).forEach((w) => {
       if (!filesByWord.has(w)) filesByWord.set(w, new Set());
       filesByWord.get(w).add(path);
@@ -1073,7 +1089,11 @@ __CGR_APP_HEAD__
       const kept = byFeature.get(fa) || 0;
       if (kept < KEEP && w >= 2) { byFeature.set(fa, kept + 1); byFeature.set(k, w); }
     });
-    const mapNodes = featureWords.map((w) => ({ id: 'feature:' + w, label: FEATURE, name: w, size: features.get(w).size, degree: 0 }));
+    // Big and small features alternate round the ring, so the biggest discs
+    // are never neighbours.
+    const ring = [];
+    featureWords.forEach((w, i) => { if (i % 2) ring.push(w); else ring.unshift(w); });
+    const mapNodes = ring.map((w) => ({ id: 'feature:' + w, label: FEATURE, name: w, size: features.get(w).size, degree: 0 }));
     const mapEdges = [];
     byFeature.forEach((w, k) => {
       if (!k.includes('\u0000')) return;
@@ -1086,7 +1106,7 @@ __CGR_APP_HEAD__
   const maxFeatureSize = Math.max(1, ...[...features.values()].map((ids) => ids.size));
   function featureNodeStyle(n) {
     const c = nodeColor('scope:' + n.name);
-    const size = 6 + 14 * Math.sqrt(n.size / maxFeatureSize);
+    const size = 4 + 8 * Math.sqrt(n.size / maxFeatureSize);
     return {
       size, color: c, colorHover: c, colorSelected: c, shape: 'circle',
       borderColor: '#ffffff', borderWidth: 1.5, borderColorHover: '#ffffff', borderWidthSelected: 2.5, borderColorSelected: '#ffffff',
@@ -1114,7 +1134,7 @@ __CGR_APP_HEAD__
     rebuild(true);
     // The ring layout lands after the first frame, so fit again once it has.
     // Orb also animates its own fit when the layout type changes; this one wins.
-    [120, 650].forEach((ms) => setTimeout(fitView, ms));
+    [120, 650, 1500].forEach((ms) => setTimeout(() => { if (state.map) fitView(); }, ms));
   }
   function openFeature(word) {
     const ids = features.get(word);
