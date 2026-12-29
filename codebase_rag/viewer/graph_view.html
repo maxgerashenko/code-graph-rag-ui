@@ -1162,13 +1162,17 @@ __CGR_APP_HEAD__
   }
   function toggleMap(on) {
     const want = on === undefined ? !(state.map || mapPending) : on;
-    if (!want && mapPending && !state.map) { mapPending = false; syncMapUi(); return; }
+    if (!want && mapPending && !state.map) { mapPending = false; $('map-back').textContent = '← Feature map'; syncMapUi(); return; }
     // A code-graph layout still running would keep moving nodes after the
     // map replaces them, so it is stopped where it is first.
     // Orb keeps placing nodes until its force layout ends, and would move
     // the map's discs too; the map opens once the code graph has settled.
-    if (want && !state.map && !layoutDone) { mapPending = true; $('t-map').setAttribute('aria-pressed', 'true'); return; }
-    mapPending = false;
+    if (want && !state.map && !layoutDone) {
+      mapPending = true; $('t-map').setAttribute('aria-pressed', 'true');
+      $('map-back').textContent = 'Feature map opens when the layout settles…'; $('map-back').hidden = false;
+      return;
+    }
+    mapPending = false; $('map-back').textContent = '← Feature map';
     state.map = want; state.fromMap = false;
     state.selected = null; state.focus = null; state.isolate = null; state.activeGroup = null;
     syncGroupRows(); $('details').classList.remove('open');
@@ -1224,7 +1228,7 @@ __CGR_APP_HEAD__
     });
     $('feature-map-open').onclick = () => toggleMap(true);
     $('t-map').onclick = () => toggleMap();
-    $('map-back').onclick = () => toggleMap(true);
+    $('map-back').onclick = () => { if (!mapPending) toggleMap(true); };
     if (!viewFiles.size) { $('views-section').hidden = true; $('views-divider').hidden = true; }
     [...viewFiles].sort((a, b) => a[0].localeCompare(b[0])).forEach(([path, ids]) => {
       const name = path.split('/').pop().replace(/\.[^.]+$/, '');
