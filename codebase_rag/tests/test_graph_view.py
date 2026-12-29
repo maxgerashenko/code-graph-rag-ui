@@ -186,7 +186,7 @@ class TestPage:
         # diamonds, so they neither crowd the overview nor pass for own code.
         page = render_graph_html(SAMPLE)
         assert "new Set(['ExternalPackage', 'ExternalModule'])" in page
-        assert "hiddenLabels: new Set([...EXTERNAL])" in page
+        assert "hiddenLabels: new Set([...EXTERNAL, TESTS])" in page
         assert "shape: external ? 'diamond'" in page
 
     def test_features_have_a_map_that_opens_into_their_code(self) -> None:
