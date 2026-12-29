@@ -78,10 +78,15 @@ On another device on this network: http://192.168.1.191:8010/
 On another device on this network: http://Maxs-MacBook-Pro.local:8010/
 ```
 
+`run.sh` also publishes `http://code-graph.local:8010/` over Bonjour while it
+runs (set `VIEWER_NAME` for another name), so the link does not depend on what
+the Mac is called. It points at the Mac's address when run.sh started, so
+restart run.sh after the Mac joins another network.
+
 On the iPad:
 
-1. Open one of the "another device" URLs in Safari. The `.local` name keeps
-   working when the Mac's IP address changes.
+1. Open http://code-graph.local:8010/ in Safari (or one of the "another
+   device" URLs).
 2. Tap Share, then **Add to Home Screen**, then **Add**.
 3. Open the new Code Graph icon. It runs full screen, without Safari's
    address bar.
