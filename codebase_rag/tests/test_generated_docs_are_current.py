@@ -48,6 +48,7 @@ EXPECTED_SECTIONS: dict[str, frozenset[str]] = {
             "cli_options_index",
             "cli_options_watch",
             "cli_options_export",
+            "cli_options_view",
             "cli_options_optimize",
             "cli_options_mcp_server",
             "cli_options_stats",

@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from codebase_rag import constants as cs
-from codebase_rag import graph_view, parser_loader
+from codebase_rag import graph_server, graph_view, parser_loader
 from codebase_rag.analyzers import ast_grep_analyzer
 from codebase_rag.parsers import ast_grep_tier
 from codebase_rag.parsers.csharp_frontend import frontend as csharp_frontend
@@ -92,6 +92,10 @@ def _runtime_data_files() -> list[Path]:
         *ast_grep_analyzer._RULES_DIR.glob("*/*.yaml"),
         *highlights.glob("*.scm"),
         graph_view._TEMPLATE_PATH,
+        *(
+            graph_server._ASSET_DIR / name
+            for name, _ in cs.VIEWER_SERVER_ASSETS.values()
+        ),
     ]
     return sorted({path.resolve() for path in files})
 

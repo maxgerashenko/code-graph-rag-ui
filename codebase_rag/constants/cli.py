@@ -91,6 +91,20 @@ CLI_ERR_EXPORT_EMPTY_SCOPE = (
     "Error: --project/--workspace named no project. "
     "Leave both out to export the whole graph."
 )
+# `cgr view`.
+CLI_MSG_VIEW_SERVING = "Graph view at {url} (refresh the page to reload the graph)"
+CLI_MSG_VIEW_LAN = "On another device on this network: {url}"
+CLI_MSG_VIEW_STOP = "Press Ctrl+C to stop."
+CLI_MSG_VIEW_STOPPED = "\nGraph view stopped."
+CLI_WARN_VIEW_EXPOSED = (
+    "Warning: --host {host} serves the graph to other machines on the "
+    "network, with no sign-in."
+)
+CLI_ERR_VIEW_BIND = "Error: cannot serve on {host}:{port}: {error}"
+CLI_ERR_VIEW_EMPTY_SCOPE = (
+    "Error: --project/--workspace named no project. "
+    "Leave both out to view the whole graph."
+)
 CLI_WARN_EXPORT_BATCH_SIZE = (
     "Warning: --batch-size is deprecated and ignored: an export only reads the "
     "graph. It will be removed in a future release."

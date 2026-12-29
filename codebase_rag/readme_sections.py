@@ -58,6 +58,7 @@ CLI_OPTION_COMMANDS = (
     ch.CLICommandName.INDEX,
     ch.CLICommandName.WATCH,
     ch.CLICommandName.EXPORT,
+    ch.CLICommandName.VIEW,
     ch.CLICommandName.OPTIMIZE,
     ch.CLICommandName.MCP_SERVER,
     ch.CLICommandName.STATS,

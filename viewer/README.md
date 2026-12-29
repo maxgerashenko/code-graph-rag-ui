@@ -58,26 +58,42 @@ Open http://localhost:8000.
 
 ## Open it on an iPad (or any device on the same Wi-Fi)
 
-`./run.sh` listens on every network interface and prints two extra URLs:
+`./run.sh` reindexes prototypeRAG and then runs `cgr view`, the graph server
+built into `cgr`, on every network interface (port 8010 by default). This
+serves the `cgr export` graph page, not the dashboard above; run the
+dashboard yourself with step 5 when you need its PageRank and overlays.
+`SKIP_INDEX=1 ./run.sh` skips the reindex. It is the same as:
+
+```bash
+uv run --project .. cgr view --repo-path /path/to/prototypeRAG --host 0.0.0.0 --port 8010
+```
+
+It prints where to open it:
 
 ```
-== also reachable on your local network at http://192.168.1.191:8010 ==
-== or by name (survives IP changes) at http://Maxs-MacBook-Pro.local:8010 ==
+Graph view at http://localhost:8010/ (refresh the page to reload the graph)
+On another device on this network: http://192.168.1.191:8010/
+On another device on this network: http://Maxs-MacBook-Pro.local:8010/
 ```
 
-`SKIP_INDEX=1 ./run.sh` serves what is already in `data/` without
-reindexing. Open either URL in Safari on the iPad, then tap Share, then
-**Add to Home Screen**. The icon opens the viewer full screen, without
-Safari's address bar, using the web app manifest in `web/`.
+On the iPad:
 
-The layout fits an iPad mini in both orientations: the header and toolbar
-wrap, the node details become a bottom sheet in portrait, and controls are
-finger-sized. On a touch screen, drag to pan, pinch to zoom, and tap a node
-to light up its neighbourhood (tap empty space to clear it).
+1. Open one of the "another device" URLs in Safari. The `.local` name keeps
+   working when the Mac's IP address changes.
+2. Tap Share, then **Add to Home Screen**, then **Add**.
+3. Open the new Code Graph icon. It runs full screen, without Safari's
+   address bar.
 
-The Mac must stay awake and on the same network for the link to work. If the
-iPad cannot connect, check that macOS's firewall allows incoming connections
-for Python.
+The page reads the graph on every load, so after a reindex (`cgr start`, or
+`cgr watch` running in another terminal) pull down or reopen the app to see
+it. The layout fits an iPad mini in both orientations: the node details become
+a bottom sheet in portrait, controls are finger-sized, and there is no hover
+card. Drag to pan, pinch to zoom, tap a node to light up its neighbourhood,
+and tap empty space to clear it.
+
+The Mac must stay awake and on the same network. If the iPad cannot connect,
+check that macOS's firewall allows incoming connections for Python. There is
+no sign-in: anyone on the network can open the page while it runs.
 
 ## Re-running after a fix
 

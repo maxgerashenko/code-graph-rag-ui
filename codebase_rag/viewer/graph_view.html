@@ -2,8 +2,9 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>__CGR_TITLE__ · code graph</title>
+__CGR_APP_HEAD__
 <style>
   :root {
     --bg: #0b1020; --bg-2: #111832; --panel: rgba(17, 24, 50, 0.86); --panel-solid: #121a36;
@@ -43,7 +44,10 @@
   .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 
   /* Top bar */
-  #topbar { position: fixed; top: 14px; left: 14px; right: 14px; display: flex; gap: 12px; align-items: center; pointer-events: none; z-index: 5; }
+  /* Full screen on an iPad Home Screen: keep clear of the status bar, the
+     rounded corners and the home indicator. */
+  :root { --sa-t: env(safe-area-inset-top, 0px); --sa-r: env(safe-area-inset-right, 0px); --sa-b: env(safe-area-inset-bottom, 0px); --sa-l: env(safe-area-inset-left, 0px); }
+  #topbar { position: fixed; top: calc(14px + var(--sa-t)); left: calc(14px + var(--sa-l)); right: calc(14px + var(--sa-r)); display: flex; gap: 12px; align-items: center; pointer-events: none; z-index: 5; }
   #topbar > * { pointer-events: auto; }
   #brand { display: flex; align-items: center; gap: 10px; padding: 9px 14px; min-width: 0; }
   #brand .logo { width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
@@ -70,7 +74,7 @@
   .stat span { color: var(--text-2); font-size: 11.5px; margin-left: 3px; }
 
   /* Left: legend */
-  #legend { position: fixed; top: 76px; left: 14px; bottom: 14px; width: 248px; display: flex; flex-direction: column; overflow: hidden; z-index: 4; transition: transform .25s ease; }
+  #legend { position: fixed; top: calc(76px + var(--sa-t)); left: calc(14px + var(--sa-l)); bottom: calc(14px + var(--sa-b)); width: 248px; display: flex; flex-direction: column; overflow: hidden; z-index: 4; transition: transform .25s ease; }
   #legend.collapsed { transform: translateX(calc(-100% - 20px)); }
   body.hide-panels #topbar, body.hide-panels #toolbar, body.hide-panels #details { display: none; }
   .section { padding: 12px 14px 6px; }
@@ -88,7 +92,7 @@
   .divider { height: 1px; background: var(--border); margin: 6px 14px; }
 
   /* Right: details */
-  #details { position: fixed; top: 76px; right: 14px; bottom: 14px; width: 340px; display: flex; flex-direction: column; overflow: hidden; z-index: 4;
+  #details { position: fixed; top: calc(76px + var(--sa-t)); right: calc(14px + var(--sa-r)); bottom: calc(14px + var(--sa-b)); width: 340px; display: flex; flex-direction: column; overflow: hidden; z-index: 4;
     transform: translateX(calc(100% + 20px)); transition: transform .25s ease; }
   #details.open { transform: none; }
   #details header { padding: 16px 16px 12px; border-bottom: 1px solid var(--border); position: relative; }
@@ -112,14 +116,14 @@
   .more { color: var(--text-3); font-size: 11.5px; padding: 2px 0 0; }
 
   /* Bottom toolbar */
-  #toolbar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; z-index: 5; align-items: center; }
+  #toolbar { position: fixed; bottom: calc(14px + var(--sa-b)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; z-index: 5; align-items: center; }
   #toolbar button, #toolbar select { height: 34px; min-width: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text); font-weight: 600; font-size: 12px; }
   #toolbar button:hover, #toolbar select:hover { background: var(--chip); }
   #toolbar button[aria-pressed="true"] { background: var(--chip); border-color: var(--accent); }
   #toolbar select option { background: var(--panel-solid); }
   #toolbar .sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
 
-  #banner { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); padding: 8px 14px; z-index: 6; color: var(--text-2); display: none; max-width: 60vw; text-align: center; }
+  #banner { position: fixed; top: calc(76px + var(--sa-t)); left: 50%; transform: translateX(-50%); padding: 8px 14px; z-index: 6; color: var(--text-2); display: none; max-width: 60vw; text-align: center; }
   #banner.show { display: block; }
   #loader { position: fixed; inset: 0; display: grid; place-items: center; z-index: 10; pointer-events: none; transition: opacity .4s; }
   #loader.done { opacity: 0; }
@@ -138,6 +142,23 @@
     #legend { width: 210px; }
     #details { width: calc(100vw - 28px); }
     #stats, #brand .sub { display: none; }
+  }
+  /* Tablet portrait (an iPad mini is 744 wide): the filters stop above the
+     toolbar, and the details become a bottom sheet over the graph. */
+  @media (max-width: 900px) {
+    #legend { bottom: calc(76px + var(--sa-b)); }
+    #details { left: calc(14px + var(--sa-l)); width: auto; top: auto; bottom: calc(76px + var(--sa-b)); height: min(44dvh, 480px); z-index: 6;
+      transform: translateY(calc(100% + 96px + var(--sa-b))); }
+    #details.open { transform: none; }
+  }
+  /* Fingers, not a mouse: no keyboard hints, controls of at least 44pt, and
+     the filters stop above the taller toolbar. */
+  @media (pointer: coarse) {
+    #search-box kbd { display: none; }
+    #legend { bottom: calc(76px + var(--sa-b)); }
+    #toolbar button, #toolbar select { height: 44px; min-width: 44px; }
+    #details .close { width: 40px; height: 40px; }
+    .btn { min-height: 40px; }
   }
 </style>
 </head>
@@ -208,6 +229,7 @@
   </select>
   <button id="t-labels" type="button" title="Show every label (L)" aria-pressed="false">Aa Labels</button>
   <button id="t-reset" type="button" title="Show the whole graph (Esc)">⟲ Reset</button>
+  <button id="t-reload" type="button" title="Read the graph again from cgr view" hidden>↻ Reload</button>
   <span class="sep"></span>
   <button id="t-theme" type="button" title="Light / dark (T)">Theme</button>
   <button id="t-png" type="button" title="Save as PNG">⬇ PNG</button>
@@ -545,7 +567,11 @@
 
   // Hover card
   const tip = $('tip');
+  // A touch screen has no hover: a tap selects the node instead, and a card
+  // left at the last touch point would only cover the graph.
+  const isTouch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   orb.events.on(Orb.OrbEventType.MOUSE_MOVE, (e) => {
+    if (isTouch) return;
     const s = e.subject;
     if (!s || !s.getData || s.getData().label === undefined) { tip.style.display = 'none'; return; }
     const n = s.getData();
@@ -614,6 +640,13 @@
   $('t-zoom-in').onclick = () => orb.zoomIn();
   $('t-zoom-out').onclick = () => orb.zoomOut();
   $('t-fit').onclick = () => orb.recenter();
+  // Served by `cgr view`, a reload reads the graph again; a Home Screen app
+  // has no address bar or pull-to-refresh to do it. A file on disk would only
+  // reload itself, so it gets no button.
+  if (location.protocol.startsWith('http')) {
+    $('t-reload').hidden = false;
+    $('t-reload').onclick = () => location.reload();
+  }
   $('t-layout').onchange = (e) => {
     positions.clear();
     const type = e.target.value;

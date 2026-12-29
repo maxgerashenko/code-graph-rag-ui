@@ -22,6 +22,21 @@ VIEWER_PLACEHOLDER_TITLE = "__CGR_TITLE__"
 VIEWER_PLACEHOLDER_DATA = "__CGR_GRAPH_DATA__"
 VIEWER_PLACEHOLDER_ORB_URL = "__CGR_ORB_URL__"
 VIEWER_PLACEHOLDER_ORB_SRI = "__CGR_ORB_SRI__"
+VIEWER_PLACEHOLDER_APP_HEAD = "__CGR_APP_HEAD__"
+
+# What lets an iPad add the page to its Home Screen and open it full screen.
+# Only the served page carries it: the files it names sit beside the page on
+# `cgr view`'s server, and a file exported to disk has nothing beside it.
+VIEWER_APP_HEAD = (
+    '<link rel="manifest" href="manifest.webmanifest">\n'
+    '<meta name="mobile-web-app-capable" content="yes">\n'
+    '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
+    '<meta name="apple-mobile-web-app-title" content="Code Graph">\n'
+    '<meta name="theme-color" content="#0b1020">\n'
+    '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n'
+    '<link rel="icon" type="image/png" href="icon-192.png">'
+)
 
 # A canvas force layout stays responsive to a few thousand nodes; past that
 # the page keeps the most connected ones and says so.
@@ -60,3 +75,34 @@ VIEWER_SCRIPT_ESCAPES = {
     " ": "\\u2028",
     " ": "\\u2029",
 }
+
+# `cgr view`: the same page, served over HTTP and rebuilt on every load.
+VIEWER_SERVER_DEFAULT_HOST = "127.0.0.1"
+VIEWER_SERVER_DEFAULT_PORT = 8765
+VIEWER_SERVER_LOCALHOST = "localhost"
+VIEWER_SERVER_LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+VIEWER_SERVER_PAGE_PATHS = frozenset({"/", "/index.html"})
+VIEWER_SERVER_CONTENT_TYPE = "text/html; charset=utf-8"
+VIEWER_SERVER_HEADER_CONTENT_TYPE = "Content-Type"
+VIEWER_SERVER_HEADER_CONTENT_LENGTH = "Content-Length"
+VIEWER_SERVER_HEADER_CACHE_CONTROL = "Cache-Control"
+VIEWER_SERVER_NO_STORE = "no-store"
+VIEWER_SERVER_URL = "http://{host}:{port}/"
+VIEWER_SERVER_IPV6_HOST = "[{host}]"
+VIEWER_SERVER_ERROR_PAGE = "<p>{message}</p>"
+# The files beside the page, by request path: (file in the viewer package,
+# content type).
+VIEWER_SERVER_ASSETS = {
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+}
+# Addresses meaning "every interface": compared against, never bound here.
+VIEWER_SERVER_ANY_HOST = frozenset({"0.0.0.0", "::", ""})  # noqa: S104
+# A UDP "connect" sends nothing; it only asks the OS which local address
+# would route to this public one, which is the machine's LAN address.
+VIEWER_SERVER_ROUTE_PROBE = ("192.0.2.1", 80)
+VIEWER_SERVER_MDNS_SUFFIX = ".local"
+VIEWER_SERVER_NOT_FOUND = "<p>Not found. The graph view is at /.</p>"
+VIEWER_SERVER_RENDER_FAILED = "Could not read the graph: {error}"

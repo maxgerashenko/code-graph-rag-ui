@@ -155,6 +155,7 @@ def render_graph_html(
     graph_data: GraphData,
     title: str | None = None,
     max_nodes: int = cs.VIEWER_MAX_NODES,
+    app_head: bool = False,
 ) -> str:
     title = title or default_title(graph_data)
     view = build_view_data(graph_data, title, max_nodes)
@@ -165,5 +166,6 @@ def render_graph_html(
         template.replace(cs.VIEWER_PLACEHOLDER_TITLE, html.escape(title))
         .replace(cs.VIEWER_PLACEHOLDER_ORB_URL, cs.VIEWER_ORB_URL)
         .replace(cs.VIEWER_PLACEHOLDER_ORB_SRI, cs.VIEWER_ORB_SRI)
+        .replace(cs.VIEWER_PLACEHOLDER_APP_HEAD, cs.VIEWER_APP_HEAD if app_head else "")
         .replace(cs.VIEWER_PLACEHOLDER_DATA, _script_safe_json(view))
     )

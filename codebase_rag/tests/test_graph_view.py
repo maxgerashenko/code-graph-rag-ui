@@ -162,6 +162,18 @@ class TestPage:
         assert node["name"] == hostile
         assert node["doc"] == hostile
 
+    def test_only_the_served_page_links_the_home_screen_files(self) -> None:
+        # A file on disk has no manifest or icons beside it to link.
+        assert cs.VIEWER_APP_HEAD not in render_graph_html(SAMPLE)
+        assert cs.VIEWER_APP_HEAD in render_graph_html(SAMPLE, app_head=True)
+
+    def test_the_page_fills_a_home_screen_app_and_keeps_clear_of_its_edges(
+        self,
+    ) -> None:
+        page = render_graph_html(SAMPLE)
+        assert "viewport-fit=cover" in page
+        assert "env(safe-area-inset-bottom" in page
+
     def test_each_filter_section_offers_show_all_and_hide_all(self) -> None:
         page = render_graph_html(SAMPLE)
         assert 'id="nodes-all"' in page and 'id="nodes-none"' in page

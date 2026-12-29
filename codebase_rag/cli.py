@@ -1941,6 +1941,92 @@ def _export_to_file(
 
 
 @app.command(
+    help=ch.CMD_VIEW,
+    short_help=ch.CMD_VIEW,
+    epilog=ch.EXAMPLES_VIEW,
+    rich_help_panel=ch.PANEL_GRAPH,
+)
+def view(
+    project: list[str] = typer.Option([], "--project", "-p", help=ch.HELP_VIEW_PROJECT),
+    repo_path: Path | None = typer.Option(
+        None,
+        "--repo-path",
+        exists=True,
+        file_okay=False,
+        help=ch.HELP_VIEW_REPO_PATH,
+    ),
+    workspace: str | None = typer.Option(
+        None, "--workspace", help=ch.HELP_VIEW_WORKSPACE
+    ),
+    port: int = typer.Option(
+        cs.VIEWER_SERVER_DEFAULT_PORT,
+        "--port",
+        min=0,
+        max=65535,
+        help=ch.HELP_VIEW_PORT,
+    ),
+    host: str = typer.Option(
+        cs.VIEWER_SERVER_DEFAULT_HOST, "--host", help=ch.HELP_VIEW_HOST
+    ),
+) -> None:
+    from .graph_server import create_server, lan_urls, server_url
+    from .graph_view import render_graph_html
+
+    requested = _requested_projects(
+        project, _load_workspace_or_exit(workspace), repo_path
+    )
+    if not requested and (project or workspace is not None):
+        _exit_with_error(cs.CLI_ERR_VIEW_EMPTY_SCOPE)
+
+    # The scope is checked once, up front: a typo should fail here, not as an
+    # error page on every refresh.
+    if requested:
+        with connect_memgraph(batch_size=1) as ingestor:
+            indexed = ingestor.list_projects()
+            if missing := [name for name in requested if name not in indexed]:
+                _exit_with_error(scope_refusal(missing, indexed, repo_path, ingestor))
+
+    def render() -> str:
+        # A fresh read per page load, so a refresh shows what the latest
+        # index or watch wrote.
+        with connect_memgraph(batch_size=1) as ingestor:
+            return render_graph_html(
+                ingestor.export_graph_to_dict(requested), app_head=True
+            )
+
+    try:
+        server = create_server(host, port, render)
+    except OSError as error:
+        _exit_with_error(cs.CLI_ERR_VIEW_BIND.format(host=host, port=port, error=error))
+
+    if host not in cs.VIEWER_SERVER_LOOPBACK:
+        app_context.console.print(
+            style(cs.CLI_WARN_VIEW_EXPOSED.format(host=host), cs.Color.YELLOW)
+        )
+    if requested:
+        _info(
+            style(
+                cs.CLI_EXPORT_SCOPE.format(projects=", ".join(requested)),
+                cs.Color.CYAN,
+            )
+        )
+    # The URL is printed even with -q: it is what the command is for.
+    app_context.console.print(
+        style(cs.CLI_MSG_VIEW_SERVING.format(url=server_url(server)), cs.Color.GREEN)
+    )
+    for url in lan_urls(server):
+        app_context.console.print(
+            style(cs.CLI_MSG_VIEW_LAN.format(url=url), cs.Color.GREEN)
+        )
+    _info(dim(cs.CLI_MSG_VIEW_STOP))
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            _info(cs.CLI_MSG_VIEW_STOPPED)
+
+
+@app.command(
     help=ch.CMD_OPTIMIZE,
     short_help=ch.CMD_OPTIMIZE,
     epilog=ch.EXAMPLES_OPTIMIZE,

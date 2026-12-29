@@ -35,6 +35,7 @@ Every top-level command, from the CLI's own help registry:
 | `cgr index` | Write an offline protobuf index for a repository |
 | `cgr watch` | Keep a repository's graph in sync while you edit it |
 | `cgr export` | Export the shared graph, or chosen projects, to JSON or an HTML graph view |
+| `cgr view` | Serve the HTML graph view locally, reloading the graph on every refresh |
 | `cgr graph-loader` | Summarise an exported graph JSON file |
 | `cgr stats` | Show graph node and relationship counts |
 | `cgr dead-code` | Report code that appears unreachable from known entry points |
@@ -183,6 +184,46 @@ under `metadata.projects`. `--batch-size` and
 `--json` are deprecated and ignored with a warning; `--no-json` is an error.
 
 ![cgr export writing the whole graph and one project, then refusing a directory as --output and an unindexed project name](../assets/demos/cli-export.gif)
+
+### `cgr view`
+
+Serve the interactive graph page that `cgr export -o graph.html` writes, from
+a small local web server. It prints the address to open, such as
+`http://localhost:8765/`, and reads the graph again on every page load, so
+refreshing the browser after `cgr start` or `cgr watch` shows the current
+graph without exporting a new file.
+
+```bash
+cgr view [OPTIONS]
+```
+
+<!-- SECTION:cli_options_view -->
+| Option | Description |
+|------|-----------|
+| `--project`, `-p` | Show only this project, scoped as cgr export --project scopes it. Repeatable; without it the whole shared graph is shown. |
+| `--repo-path` | Show the project this repository was indexed as, alongside any --project. |
+| `--workspace` | Show only the projects defined in workspace NAME. |
+| `--port` | Port to serve on; 0 picks a free one. [default: 8765; 0&lt;=x&lt;=65535] |
+| `--host` | Address to serve on. The default is reachable from this machine only; 0.0.0.0 opens it to the network, with no sign-in. [default: 127.0.0.1] |
+<!-- /SECTION:cli_options_view -->
+
+`--project`, `--repo-path` and `--workspace` scope the page as they scope
+`cgr export`, and an unindexed name is refused before the server starts. The
+server listens on `127.0.0.1` only unless `--host` says otherwise; there is
+no sign-in, so `--host 0.0.0.0` shows the graph to anyone on the network.
+Press Ctrl+C to stop it.
+
+To open the graph on an iPad, serve it on the network and add it to the Home
+Screen:
+
+```bash
+cgr view --repo-path . --host 0.0.0.0
+```
+
+With `--host 0.0.0.0` the command also prints the address other devices use,
+by IP and by the machine's `.local` name. Open one in Safari on the iPad, tap
+Share, then **Add to Home Screen**. The icon opens the graph full screen, laid
+out for touch.
 
 ### `cgr optimize`
 
