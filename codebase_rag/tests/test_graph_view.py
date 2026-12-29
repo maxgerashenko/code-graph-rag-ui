@@ -189,6 +189,14 @@ class TestPage:
         assert "hiddenLabels: new Set([...EXTERNAL])" in page
         assert "shape: external ? 'diamond'" in page
 
+    def test_features_have_a_map_that_opens_into_their_code(self) -> None:
+        # One node per feature, linked by the calls and imports between them;
+        # pressing one opens its code graph, and a chip leads back to the map.
+        page = render_graph_html(SAMPLE)
+        assert 'id="t-map"' in page and 'id="feature-map-open"' in page
+        assert 'id="map-back"' in page
+        assert "function featureMap()" in page and "function openFeature(word)" in page
+
     def test_a_placeholder_spelled_in_the_graph_is_left_alone(self) -> None:
         graph = _graph([_node(1, "Function", name=cs.VIEWER_PLACEHOLDER_ORB_URL)], [])
         assert (

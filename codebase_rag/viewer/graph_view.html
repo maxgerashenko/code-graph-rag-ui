@@ -111,6 +111,9 @@ __CGR_APP_HEAD__
   .rel-group h3 .line { width: 14px; height: 3px; border-radius: 2px; background: var(--c); }
   .nb { display: flex; align-items: center; gap: 8px; padding: 4px 8px; margin: 0 -8px; border-radius: 7px; cursor: pointer; }
   .nb:hover { background: var(--chip); }
+  #map-back { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); top: calc(84px + var(--sa-t, 0px));
+    padding: 8px 14px; border-radius: 999px; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; }
+  #map-back[hidden] { display: none; }
   .nb .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
   .nb .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .more { color: var(--text-3); font-size: 11.5px; padding: 2px 0 0; }
@@ -213,7 +216,7 @@ __CGR_APP_HEAD__
     </div>
     <div class="divider scope-ui" hidden></div>
     <div class="section scope-ui" hidden>
-      <h2>Features <span class="h2-actions"><button class="scope-clear" type="button">show all</button></span></h2>
+      <h2>Features <span class="h2-actions"><button id="feature-map-open" type="button">map</button><button class="scope-clear" type="button">show all</button></span></h2>
       <div id="features"></div>
     </div>
     <div class="divider scope-ui" id="views-divider" hidden></div>
@@ -254,11 +257,13 @@ __CGR_APP_HEAD__
 </aside>
 
 <div id="banner" class="glass"></div>
+<button id="map-back" class="glass" type="button" hidden>← Feature map</button>
 
 <div id="toolbar" class="glass" role="toolbar" aria-label="View controls">
   <button id="t-legend" type="button" title="Filters (F)" aria-pressed="true">☰ Filters</button>
   <span class="sep"></span>
   <button id="t-insights" type="button" title="Communities and issues (I)" aria-pressed="false" hidden>◎ Insights</button>
+  <button id="t-map" type="button" title="Feature map: one node per feature (M)" aria-pressed="false" hidden>◇ Features</button>
   <span class="sep" id="t-insights-sep" hidden></span>
   <button id="t-zoom-in" type="button" title="Zoom in">＋</button>
   <button id="t-zoom-out" type="button" title="Zoom out">－</button>
@@ -363,7 +368,7 @@ __CGR_APP_HEAD__
 
   const state = {
     hiddenLabels: new Set([...EXTERNAL]), hiddenEdges: new Set(), focus: null, isolate: null,
-    allLabels: false, selected: null, colorByCommunity: false, activeGroup: null,
+    allLabels: false, selected: null, colorByCommunity: false, activeGroup: null, map: false, fromMap: false,
   };
   const INSIGHTS = DATA.insights || null;
   const COMMUNITY_COLORS = ['#7c5cff', '#22d3ee', '#f15bb5', '#fee440', '#06d6a0', '#fb923c', '#4cc9f0', '#ef476f',
@@ -429,6 +434,9 @@ __CGR_APP_HEAD__
 
   // A large graph zoomed out to fit is mostly node discs, which cover the
   // edges between them; smaller discs leave the connections in view.
+  // A neighbourhood names every node; a bigger group (a feature, a
+  // community) names as many as fit, like the overview.
+  const FOCUS_ALL_NAMES = 80;
   const NODE_SCALE = nodes.length > 1500 ? Math.max(0.45, Math.sqrt(1500 / nodes.length)) : 1;
   function buildStyle() {
     const labelColor = css('--label'), labelBg = css('--label-bg'), faded = css('--faded'), edgeFaded = css('--edge-faded');
@@ -436,13 +444,14 @@ __CGR_APP_HEAD__
     return {
       getNodeStyle(node) {
         const n = node.getData();
+        if (n.label === FEATURE) return featureNodeStyle(n);
         const byCommunity = state.colorByCommunity;
         const c = byCommunity ? (n.cm != null ? communityColor(n.cm) : faded) : nodeColor(n.label);
         const dim = focus && !focus.has(n.id);
         const size = ((BASE_SIZE[n.label] || 3.5) + Math.min(9, Math.sqrt(n.degree) * 0.8)) * NODE_SCALE;
         const lit = !dim && (labelled.has(n.id) || state.selected === n.id || (focus && focus.has(n.id)));
         const external = EXTERNAL.has(n.label);
-        const showLabel = !dim && (state.allLabels || named.has(n.id) || (external && focus && focus.has(n.id)) || (focus && focus.has(n.id)) || state.selected === n.id);
+        const showLabel = !dim && (state.allLabels || named.has(n.id) || (external && focus && focus.has(n.id)) || (focus && focus.size <= FOCUS_ALL_NAMES && focus.has(n.id)) || state.selected === n.id);
         return {
           size, color: dim ? faded : c, colorHover: c, colorSelected: c,
           shape: external ? 'diamond' : 'circle',
@@ -457,6 +466,7 @@ __CGR_APP_HEAD__
       },
       getEdgeStyle(edge) {
         const e = edge.getData();
+        if (e.type === FEATURE_LINK) return featureEdgeStyle(e);
         const c = edgeColor(e.type);
         const touches = focus && focus.has(e.start) && focus.has(e.end);
         const dim = focus && !touches;
@@ -537,6 +547,7 @@ __CGR_APP_HEAD__
   const scheduleNames = () => { clearTimeout(nameTimer); nameTimer = setTimeout(renameNodes, 120); };
 
   function visibleData() {
+    if (state.map) return featureMap();
     const shown = (n) => !state.hiddenLabels.has(n.label) ||
       (EXTERNAL.has(n.label) && state.focus && state.focus.has(n.id));
     const keep = (n) => shown(n) && (!state.isolate || state.isolate.has(n.id));
@@ -550,7 +561,7 @@ __CGR_APP_HEAD__
   let recenterAfterLayout = true;
   // A neighbourhood gets a fresh layout of its own; the whole graph's layout
   // is kept aside and comes back when the neighbourhood is left.
-  let wholeGraphPositions = null, laidOutIsolate = null;
+  let wholeGraphPositions = null, laidOutIsolate = null, mapLaidOut = false;
   function rebuild(recenter) {
     if (recenter) { recenterAfterLayout = true; userMoved = false; }
     orb.data.getNodePositions().forEach((p) => { if (p.x != null) positions.set(p.id, { x: p.x, y: p.y }); });
@@ -562,6 +573,14 @@ __CGR_APP_HEAD__
       wholeGraphPositions = null;
     }
     laidOutIsolate = state.isolate;
+    // The force layout packs a few big feature discs on top of each other, so
+    // the feature map is laid out on a ring; the code graph gets its own
+    // layout back, and its positions, when the map is left.
+    if (state.map !== mapLaidOut) {
+      mapLaidOut = state.map;
+      const type = state.map ? 'circular' : $('t-layout').value;
+      orb.setSettings({ layout: type === 'force' ? { type, options: FORCE } : { type } });
+    }
     orb.data.setup(visibleData());
     applyStyles();
     orb.render(() => {
@@ -606,8 +625,11 @@ __CGR_APP_HEAD__
     const b = fit.apply([box.x + box.width + half[0], box.y + box.height + half[1]]);
     const w = Math.max(1, b[0] - a[0]), h = Math.max(1, b[1] - a[1]);
     const free = freeRect();
-    const f = Math.min((free.right - free.left) / w, (free.bottom - free.top) / h);
-    const k = Math.max(0.02, Math.min(4, fit.k * f));
+    // The box spans node centres; feature discs and their names reach well
+    // past it, so the map leaves room for them.
+    const f = Math.min((free.right - free.left) / w, (free.bottom - free.top) / h) * (state.map ? 0.72 : 1);
+    // A feature map of a few nodes is not blown up to fill the screen.
+    const k = Math.max(0.02, Math.min(state.map ? 2.4 : 4, fit.k * f));
     const scale = k / fit.k;
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const goal = [(free.left + free.right) / 2, (free.top + free.bottom) / 2];
@@ -712,6 +734,7 @@ __CGR_APP_HEAD__
     syncGroupRows();
     const wasIsolated = Boolean(state.isolate); state.isolate = null;
     $('details').classList.remove('open');
+    state.fromMap = false; syncMapUi();
     if (wasIsolated) rebuild(true); else if (hadLibraries) rebuild(false); else restyle();
   }
 
@@ -766,8 +789,11 @@ __CGR_APP_HEAD__
       () => { $('d-copy').textContent = 'Copied'; setTimeout(() => { $('d-copy').textContent = 'Copy name'; }, 1200); }, () => {});
   };
 
-  orb.events.on(Orb.OrbEventType.NODE_CLICK, (e) => select(e.node.getData().id));
-  orb.events.on(Orb.OrbEventType.NODE_DOUBLE_CLICK, (e) => select(e.node.getData().id, { isolate: true }));
+  orb.events.on(Orb.OrbEventType.NODE_CLICK, (e) => {
+    const d = e.node.getData();
+    if (d.label === FEATURE) openFeature(d.name); else select(d.id);
+  });
+  orb.events.on(Orb.OrbEventType.NODE_DOUBLE_CLICK, (e) => { if (e.node.getData().label !== FEATURE) select(e.node.getData().id, { isolate: true }); });
   orb.events.on(Orb.OrbEventType.MOUSE_CLICK, (e) => { if (!e.subject && state.selected != null && !state.isolate) clearSelection(); });
 
   // Hover card
@@ -942,10 +968,12 @@ __CGR_APP_HEAD__
   }
 
   // ---- Features and app views ----
-  // A feature is a folder of the app (app/api, app/rag, web/src/chat); an app
-  // view is a screen, page or router file. Both come from file paths, so they
-  // work for any repository: a feature shows the code inside its folder, a
-  // view shows its file and everything it reaches through calls and imports.
+  // A feature is a word the code is named by (booking, auth, settings),
+  // wherever it lives: app/actions/booking, app/api/bookings.py and
+  // web/src/app/BookingsScreen.tsx are all "booking". An app view is a screen,
+  // page or router file. Both come from paths and names, so they work for any
+  // repository: a feature shows its code, a view shows its file and everything
+  // it reaches through calls and imports.
   const PARENT_EDGES = new Set(['DEFINES', 'DEFINES_METHOD']);
   const parentOf = new Map();
   edges.forEach((e) => { if (PARENT_EDGES.has(e.type)) parentOf.set(e.end, e.start); });
@@ -958,27 +986,139 @@ __CGR_APP_HEAD__
     return '';
   }
   const CONTAINER_LABELS = new Set(['Project', 'Package', 'Folder']);
-  // Folders that only wrap the code (src, lib) do not name a feature, so the
-  // feature is the folder below them.
-  const WRAPPERS = new Set(['src', 'lib', 'source', 'packages', 'apps']);
-  function featureOf(path) {
-    const parts = path.split('/');
-    parts.pop();
-    if (!parts.length) return '';
-    let depth = 2;
-    while (depth < parts.length && WRAPPERS.has(parts[depth - 1])) depth++;
-    return parts.slice(0, Math.min(depth, parts.length)).join('/');
-  }
   const VIEW_FILE = /(^|\/)(pages|routes|views|screens|app\/api|api|routers)\/[^/]+$|(Screen|Page|View|App|Sheet|Route|Router)s?\.(tsx|jsx|vue|svelte|ts|js)$|(^|\/)[^/]*(routes?|router|views?)\.py$|(^|\/)\+page\.svelte$/;
-  const featureMembers = new Map(), viewFiles = new Map();
+  // Words that say where code sits or what kind it is, not what it is for.
+  const GENERIC = new Set(('src lib app apps web site api index main util utils helper helpers common core shared ' +
+    'type types test tests spec specs mock mocks fixture fixtures conftest component components hook hooks screen page ' +
+    'view route router model schema service config script doc docs plan py ts tsx js jsx mjs cjs md json yaml yml ' +
+    'init client server store style styles ui base debug e2e unit integration data db new old tmp action actions ' +
+    'integration handler handlers manager provider context constant constants module package file get set make ' +
+    'run build the and for with from to of in on by is it this that public private static asset assets image images ' +
+    'icon icons font fonts design question questions readme claude agent agents skill skills sheet layout app').split(' '));
+  // A few common words for one feature are counted as that feature.
+  const ALIASES = { login: 'auth', logout: 'auth', signin: 'auth', signup: 'auth', password: 'auth', oauth: 'auth',
+    authentication: 'auth', session: 'auth', setting: 'settings', preference: 'settings', profile: 'settings',
+    reservation: 'booking', appointment: 'booking', book: 'booking' };
+  function wordsOf(text) {
+    return String(text || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/)
+      .map((w) => w.replace(/\d+$/, ''))
+      .map((w) => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+      .map((w) => ALIASES[w] || w)
+      .filter((w) => w.length > 2 && !GENERIC.has(w) && !/^\d+$/.test(w));
+  }
+  const MAX_FEATURES = 40, MIN_FEATURE_FILES = 3;
+  const filesByWord = new Map(), viewFiles = new Map(), pathById = new Map();
   nodes.forEach((n) => {
-    if (CONTAINER_LABELS.has(n.label)) return;
+    if (CONTAINER_LABELS.has(n.label) || EXTERNAL.has(n.label)) return;
     const path = pathOf(n);
     if (!path) return;
-    const f = featureOf(path);
-    if (f) { if (!featureMembers.has(f)) featureMembers.set(f, new Set()); featureMembers.get(f).add(n.id); }
+    pathById.set(n.id, path);
+    new Set(wordsOf(path.replace(/\.[^./]+$/, ''))).forEach((w) => {
+      if (!filesByWord.has(w)) filesByWord.set(w, new Set());
+      filesByWord.get(w).add(path);
+    });
     if (VIEW_FILE.test(path)) { if (!viewFiles.has(path)) viewFiles.set(path, new Set()); viewFiles.get(path).add(n.id); }
   });
+  // Features are the words most files share, so one-off names do not count.
+  const featureWords = [...filesByWord].filter(([, f]) => f.size >= MIN_FEATURE_FILES)
+    .sort((a, b) => b[1].size - a[1].size).slice(0, MAX_FEATURES).map(([w]) => w);
+  const featureSet = new Set(featureWords);
+  // A node belongs to every feature its file's path names, and to the ones
+  // its own name names (create_booking in a shared file is booking code).
+  const features = new Map(featureWords.map((w) => [w, new Set()]));
+  const featureOfNode = new Map();
+  nodes.forEach((n) => {
+    const path = pathById.get(n.id);
+    if (!path) return;
+    const words = new Set([...wordsOf(path.replace(/\.[^./]+$/, '')), ...wordsOf(n.name)]);
+    words.forEach((w) => {
+      if (!featureSet.has(w)) return;
+      features.get(w).add(n.id);
+      if (!featureOfNode.has(n.id)) featureOfNode.set(n.id, []);
+      featureOfNode.get(n.id).push(w);
+    });
+  });
+  const featurePlaces = (ids) => [...new Set([...ids].map((id) => (pathById.get(id) || '').split('/')[0]).filter(Boolean))].slice(0, 3).join(' · ');
+
+  // ---- Feature map ----
+  // One node per feature, linked where one feature's code calls, imports or
+  // uses another's; the thicker the link, the more such edges. Pressing a
+  // feature opens its code graph, and a chip leads back to the map.
+  const FEATURE = 'Feature', FEATURE_LINK = 'USES_FEATURE';
+  const FEATURE_EDGE = /^(CALLS|IMPORTS|INHERITS|IMPLEMENTS|INSTANTIATES|REFERENCES|OVERRIDES|USES|RETURNS|ACCEPTS)/;
+  let mapCache = null;
+  function featureMap() {
+    if (mapCache) return mapCache;
+    const weight = new Map();
+    edges.forEach((e) => {
+      if (!FEATURE_EDGE.test(e.type)) return;
+      const a = featureOfNode.get(e.start), b = featureOfNode.get(e.end);
+      if (!a || !b) return;
+      a.forEach((fa) => b.forEach((fb) => {
+        if (fa === fb || b.includes(fa) || a.includes(fb)) return;
+        const k = fa + '\u0000' + fb; weight.set(k, (weight.get(k) || 0) + 1);
+      }));
+    });
+    // Each feature keeps its strongest links, so the map stays readable.
+    const KEEP = 4, byFeature = new Map();
+    [...weight].sort((x, y) => y[1] - x[1]).forEach(([k, w]) => {
+      const [fa] = k.split('\u0000');
+      const kept = byFeature.get(fa) || 0;
+      if (kept < KEEP && w >= 2) { byFeature.set(fa, kept + 1); byFeature.set(k, w); }
+    });
+    const mapNodes = featureWords.map((w) => ({ id: 'feature:' + w, label: FEATURE, name: w, size: features.get(w).size, degree: 0 }));
+    const mapEdges = [];
+    byFeature.forEach((w, k) => {
+      if (!k.includes('\u0000')) return;
+      const [fa, fb] = k.split('\u0000');
+      mapEdges.push({ id: 'fl:' + k, start: 'feature:' + fa, end: 'feature:' + fb, type: FEATURE_LINK, weight: w });
+    });
+    mapCache = { nodes: mapNodes, edges: mapEdges };
+    return mapCache;
+  }
+  const maxFeatureSize = Math.max(1, ...[...features.values()].map((ids) => ids.size));
+  function featureNodeStyle(n) {
+    const c = nodeColor('scope:' + n.name);
+    const size = 6 + 14 * Math.sqrt(n.size / maxFeatureSize);
+    return {
+      size, color: c, colorHover: c, colorSelected: c, shape: 'circle',
+      borderColor: '#ffffff', borderWidth: 1.5, borderColorHover: '#ffffff', borderWidthSelected: 2.5, borderColorSelected: '#ffffff',
+      shadowColor: c, shadowSize: 14,
+      label: n.name + '  ' + fmt(n.size), fontColor: css('--label'), fontBackgroundColor: css('--label-bg'),
+      fontSize: Math.max(6, size * 0.5), fontFamily: 'Inter, system-ui, sans-serif', zIndex: 2,
+    };
+  }
+  const maxLink = () => Math.max(1, ...featureMap().edges.map((e) => e.weight));
+  function featureEdgeStyle(e) {
+    const t = Math.sqrt(e.weight / maxLink());
+    return { color: hexAlpha('#a5b4fc', 0.2 + 0.55 * t), colorHover: '#ffffff', colorSelected: '#ffffff',
+      width: 0.5 + 2.5 * t, widthHover: 1 + 2.5 * t, widthSelected: 1 + 2.5 * t, arrowSize: 0.8 + t, zIndex: 1 };
+  }
+  function syncMapUi() {
+    $('t-map').setAttribute('aria-pressed', String(state.map));
+    $('map-back').hidden = !(state.fromMap && !state.map && state.activeGroup && state.activeGroup.startsWith('feature:'));
+  }
+  function toggleMap(on) {
+    const want = on === undefined ? !state.map : on;
+    state.map = want; state.fromMap = false;
+    state.selected = null; state.focus = null; state.isolate = null; state.activeGroup = null;
+    syncGroupRows(); $('details').classList.remove('open');
+    syncMapUi();
+    rebuild(true);
+    // The ring layout lands after the first frame, so fit again once it has.
+    // Orb also animates its own fit when the layout type changes; this one wins.
+    [120, 650].forEach((ms) => setTimeout(fitView, ms));
+  }
+  function openFeature(word) {
+    const ids = features.get(word);
+    if (!ids) return;
+    const wasMap = state.map;
+    state.map = false;
+    if (state.activeGroup === 'feature:' + word) state.activeGroup = null;
+    showGroup('feature:' + word, ids);
+    state.fromMap = wasMap || state.fromMap;
+    syncMapUi();
+  }
   const VIEW_DEPTH = 3;
   const STRUCTURE_ONLY = /^CONTAINS/;
   function reachFrom(ids) {
@@ -1001,10 +1141,19 @@ __CGR_APP_HEAD__
     row.onclick = () => showGroup(key, ids());
     container.append(row);
   }
-  if (featureMembers.size > 1) {
+  if (features.size > 1) {
     document.querySelectorAll('.scope-ui').forEach((el) => { el.hidden = false; });
-    [...featureMembers].sort((a, b) => a[0].localeCompare(b[0])).forEach(([f, ids]) =>
-      scopeRow($('features'), 'feature:' + f, f, ids.size, () => ids));
+    $('t-map').hidden = false;
+    featureWords.forEach((w) => {
+      const ids = features.get(w);
+      const row = listRow(nodeColor('scope:' + w), w, fmt(ids.size), featurePlaces(ids));
+      row.dataset.group = 'feature:' + w;
+      row.onclick = () => { state.fromMap = false; openFeature(w); };
+      $('features').append(row);
+    });
+    $('feature-map-open').onclick = () => toggleMap(true);
+    $('t-map').onclick = () => toggleMap();
+    $('map-back').onclick = () => toggleMap(true);
     if (!viewFiles.size) { $('views-section').hidden = true; $('views-divider').hidden = true; }
     [...viewFiles].sort((a, b) => a[0].localeCompare(b[0])).forEach(([path, ids]) => {
       const name = path.split('/').pop().replace(/\.[^.]+$/, '');
@@ -1046,6 +1195,7 @@ __CGR_APP_HEAD__
   function toggleLabels() { state.allLabels = !state.allLabels; $('t-labels').setAttribute('aria-pressed', String(state.allLabels)); restyle(); }
   $('t-labels').onclick = toggleLabels;
   $('t-reset').onclick = () => {
+    state.map = false;
     state.hiddenLabels.clear(); EXTERNAL.forEach((l) => state.hiddenLabels.add(l)); state.hiddenEdges.clear();
     [...$('node-types').children, ...$('edge-types').children].forEach((r) => r._sync());
     state.activeGroup = null; syncGroupRows();
@@ -1075,6 +1225,7 @@ __CGR_APP_HEAD__
     else if (e.key === 'f' || e.key === 'F') toggleHideAll();
     else if (e.key === 't' || e.key === 'T') $('t-theme').click();
     else if ((e.key === 'i' || e.key === 'I') && INSIGHTS) toggleInsights();
+    else if ((e.key === 'm' || e.key === 'M') && features.size > 1) toggleMap();
     else if (e.key === '0') { userMoved = false; fitView(); }
   });
 
