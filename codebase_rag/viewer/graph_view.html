@@ -413,6 +413,9 @@ __CGR_APP_HEAD__
     return seen;
   }
 
+  // A large graph zoomed out to fit is mostly node discs, which cover the
+  // edges between them; smaller discs leave the connections in view.
+  const NODE_SCALE = nodes.length > 1500 ? Math.max(0.45, Math.sqrt(1500 / nodes.length)) : 1;
   function buildStyle() {
     const labelColor = css('--label'), labelBg = css('--label-bg'), faded = css('--faded'), edgeFaded = css('--edge-faded');
     const focus = state.focus;
@@ -422,7 +425,7 @@ __CGR_APP_HEAD__
         const byCommunity = state.colorByCommunity;
         const c = byCommunity ? (n.cm != null ? communityColor(n.cm) : faded) : nodeColor(n.label);
         const dim = focus && !focus.has(n.id);
-        const size = (BASE_SIZE[n.label] || 3.5) + Math.min(9, Math.sqrt(n.degree) * 0.8);
+        const size = ((BASE_SIZE[n.label] || 3.5) + Math.min(9, Math.sqrt(n.degree) * 0.8)) * NODE_SCALE;
         const lit = !dim && (labelled.has(n.id) || state.selected === n.id || (focus && focus.has(n.id)));
         const showLabel = !dim && (state.allLabels || labelled.has(n.id) || (focus && focus.has(n.id)) || state.selected === n.id);
         return {
@@ -443,10 +446,12 @@ __CGR_APP_HEAD__
         const dim = focus && !touches;
         const structural = STRUCTURAL.test(e.type);
         return {
-          color: dim ? edgeFaded : hexAlpha(c, focus ? 0.9 : (structural ? 0.16 : 0.2)),
+          // The overview shows every connection: faint enough that thousands
+          // of edges stay readable, strong enough to see on any node.
+          color: dim ? edgeFaded : hexAlpha(c, focus ? 0.9 : (structural ? 0.35 : 0.5)),
           colorHover: c, colorSelected: c,
-          width: focus && touches ? 0.9 : 0.3, widthHover: 1.4, widthSelected: 1.4,
-          arrowSize: focus && touches ? 0.8 : 0.35, zIndex: dim ? 0 : 1,
+          width: focus && touches ? 0.9 : 0.7, widthHover: 1.4, widthSelected: 1.4,
+          arrowSize: focus && touches ? 0.8 : 0.5, zIndex: dim ? 0 : 1,
         };
       },
     };

@@ -305,6 +305,31 @@ class TestViewCommand:
         # The served page is the one an iPad can add to its Home Screen.
         assert cs.VIEWER_APP_HEAD in second
 
+    def test_the_whole_repository_is_drawn_past_the_export_cap(
+        self, ingestor: MagicMock, server: MagicMock
+    ) -> None:
+        # A cut graph loses the edges to every node it leaves out.
+        assert cs.VIEWER_SERVER_MAX_NODES > cs.VIEWER_MAX_NODES
+        with patch("codebase_rag.graph_view.build_view_data") as build:
+            build.return_value = {"nodes": [], "edges": []}
+            assert _run([]).exit_code == 0
+            _renderer(server)()
+        assert build.call_args.args[2] == cs.VIEWER_SERVER_MAX_NODES
+
+    def test_max_nodes_cuts_the_drawn_graph(
+        self, ingestor: MagicMock, server: MagicMock
+    ) -> None:
+        graph = _graph("alpha")
+        graph["nodes"] = [
+            {"node_id": i, "labels": ["Function"], "properties": {"name": f"f{i}"}}
+            for i in range(3)
+        ]
+        ingestor.export_graph_to_dict.return_value = graph
+        assert _run(["--max-nodes", "2"]).exit_code == 0
+        page = _renderer(server)()
+        assert '"truncated":true' in page
+        assert '"shown_nodes":2' in page
+
     def test_repo_path_scopes_the_view_to_its_project(
         self, ingestor: MagicMock, server: MagicMock, tmp_path: Path
     ) -> None:

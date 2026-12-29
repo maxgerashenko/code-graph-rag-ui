@@ -205,6 +205,7 @@ cgr view [OPTIONS]
 | `--workspace` | Show only the projects defined in workspace NAME. |
 | `--port` | Port to serve on; 0 picks a free one. [default: 8765; 0&lt;=x&lt;=65535] |
 | `--host` | Address to serve on. The default is reachable from this machine only; 0.0.0.0 opens it to the network, with no sign-in. [default: 127.0.0.1] |
+| `--max-nodes` | Draw at most this many nodes, keeping the most connected; edges to the rest are left out. [default: 12000; x>=1] |
 <!-- /SECTION:cli_options_view -->
 
 The served page adds what the `viewer/` dashboard used to show: a
