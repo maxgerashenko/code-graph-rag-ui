@@ -64,6 +64,12 @@ def _pagerank(
 
 
 def _top_folder(paths: Iterable[str]) -> tuple[str, int]:
+    # Tests call the code they test, so they land in its community and can
+    # outnumber it; the folder that names a community is its app code's,
+    # unless the community is nothing but tests.
+    paths = list(paths)
+    app = [path for path in paths if not _is_test_path(path)]
+    paths = app or paths
     folders = [
         str(PurePosixPath(path).parent) if "/" in path else cs.VIEWER_ROOT_FOLDER
         for path in paths
@@ -72,6 +78,16 @@ def _top_folder(paths: Iterable[str]) -> tuple[str, int]:
         return cs.VIEWER_ROOT_FOLDER, 0
     folder, hits = Counter(folders).most_common(1)[0]
     return folder, round(100 * hits / len(folders))
+
+
+def _is_test_path(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    name = parts[-1] if parts else ""
+    return bool(
+        set(parts[:-1]) & cs.VIEWER_TEST_DIRS
+        or name.startswith(cs.VIEWER_TEST_FILE_PREFIX)
+        or any(marker in name for marker in cs.VIEWER_TEST_FILE_MARKERS)
+    )
 
 
 def _paths_by_owner(

@@ -202,7 +202,20 @@ class TestPage:
         # reverse; both rows explain themselves in a tooltip.
         page = render_graph_html(SAMPLE)
         assert "function syncRelations()" in page
-        assert "function featureTitle(w)" in page and "function communityTitle(c)" in page
+        assert (
+            "function featureTitle(w)" in page and "function communityTitle(c)" in page
+        )
+
+    def test_features_come_first_in_the_filters_panel(self) -> None:
+        # Below node types and relationships they were off screen, so the
+        # panel looked unchanged.
+        page = render_graph_html(SAMPLE)
+        assert page.index('id="features"') < page.index('id="node-types"')
+
+    def test_tests_start_hidden_behind_their_own_switch(self) -> None:
+        page = render_graph_html(SAMPLE)
+        assert "hiddenLabels: new Set([...EXTERNAL, TESTS])" in page
+        assert "toggleRow($('node-types'), TESTS" in page
 
     def test_tests_and_scripts_never_name_a_feature(self) -> None:
         page = render_graph_html(SAMPLE)

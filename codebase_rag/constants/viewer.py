@@ -76,6 +76,10 @@ VIEWER_COMMUNITY_SEED = 42
 VIEWER_ROOT_FOLDER = "."
 VIEWER_DEFINES_EDGES = frozenset({"DEFINES", "DEFINES_METHOD"})
 # File -> class -> method is the deepest DEFINES chain the graph holds.
+# Paths that hold tests, kept out of a community's folder label.
+VIEWER_TEST_DIRS = frozenset({"tests", "test", "__tests__", "e2e", "spec", "specs"})
+VIEWER_TEST_FILE_PREFIX = "test_"
+VIEWER_TEST_FILE_MARKERS = (".test.", ".spec.", "_test.")
 VIEWER_PATH_OWNER_DEPTH = 4
 VIEWER_KEY_PAGERANK = "pr"
 VIEWER_KEY_COMMUNITY = "cm"
