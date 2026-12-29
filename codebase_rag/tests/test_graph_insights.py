@@ -63,6 +63,22 @@ class TestCallAnalysis:
         assert by_id[1] == by_id[2] == by_id[3] != by_id[4] == by_id[5] == by_id[6]
         assert float(str(summary["modularity"])) > 0.3
 
+    def test_a_community_is_named_by_its_app_code_not_its_tests(self) -> None:
+        # Tests call what they test and join its community, often outnumbering
+        # it; "tests 73%" said nothing about what the community does.
+        nodes = [_fn(1, "app/booking"), *(_fn(i, "tests") for i in (2, 3))]
+        communities = add_call_analysis(nodes, _calls((2, 1), (3, 1), (2, 3)))[
+            "communities"
+        ]
+        assert isinstance(communities, list)
+        assert communities[0]["folder"] == "app/booking"
+
+    def test_a_community_of_only_tests_keeps_its_test_folder(self) -> None:
+        nodes = [_fn(i, "tests") for i in (1, 2)]
+        communities = add_call_analysis(nodes, _calls((1, 2)))["communities"]
+        assert isinstance(communities, list)
+        assert communities[0]["folder"] == "tests"
+
     def test_a_function_without_a_path_takes_its_files(self) -> None:
         nodes = [
             {"id": 10, "label": "Module", "name": "m", "path": "src/x/m.py"},

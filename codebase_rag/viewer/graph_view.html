@@ -211,16 +211,7 @@ __CGR_APP_HEAD__
 
 <aside id="legend" class="glass" aria-label="Filters">
   <div class="scroll">
-    <div class="section">
-      <h2>Node types <span class="h2-actions"><button id="nodes-all" type="button">show all</button><button id="nodes-none" type="button">hide all</button></span></h2>
-      <div id="node-types"></div>
-    </div>
-    <div class="divider"></div>
-    <div class="section">
-      <h2>Relationships <span class="h2-actions"><button id="edges-all" type="button">show all</button><button id="edges-none" type="button">hide all</button></span></h2>
-      <div id="edge-types"></div>
-    </div>
-    <div class="divider scope-ui" hidden></div>
+    <!-- Features first: what the code is for, before how the graph is built. -->
     <div class="section scope-ui" hidden>
       <h2>Features <span class="h2-actions"><button id="feature-map-open" type="button">map</button><button class="scope-clear" type="button">show all</button></span></h2>
       <div id="features"></div>
@@ -229,6 +220,16 @@ __CGR_APP_HEAD__
     <div class="section scope-ui" id="views-section" hidden>
       <h2>App views <span class="h2-actions"><button class="scope-clear" type="button">show all</button></span></h2>
       <div id="views"></div>
+    </div>
+    <div class="divider scope-ui" hidden></div>
+    <div class="section">
+      <h2>Node types <span class="h2-actions"><button id="nodes-all" type="button">show all</button><button id="nodes-none" type="button">hide all</button></span></h2>
+      <div id="node-types"></div>
+    </div>
+    <div class="divider"></div>
+    <div class="section">
+      <h2>Relationships <span class="h2-actions"><button id="edges-all" type="button">show all</button><button id="edges-none" type="button">hide all</button></span></h2>
+      <div id="edge-types"></div>
     </div>
   </div>
 </aside>
@@ -331,6 +332,15 @@ __CGR_APP_HEAD__
   // come into view around a node that uses them when it is pressed, and are
   // drawn as grey diamonds so they never pass for project code.
   const EXTERNAL = new Set(['ExternalPackage', 'ExternalModule']);
+  // Tests are a kind of node of their own here (test files and the code in
+  // them, by path): hidden until their row in Node types is switched on, so
+  // the overview, features and communities show the app.
+  const TESTS = 'Tests';
+  const TEST_PATH = /(^|\/)(tests?|__tests__|e2e|specs?)\/|(^|\/)test_[^/]*$|[._](test|spec)\.[^/]+$/;
+  let testIds = null;
+  const isTest = (id) => (testIds || (testIds = new Set(nodes.filter((n) => TEST_PATH.test(pathOf(n))).map((n) => n.id)))).has(id);
+  const testsHidden = () => state.hiddenLabels.has(TESTS);
+  const visibleCode = (ids) => (testsHidden() ? [...ids].filter((id) => !isTest(id)) : [...ids]);
   const colorCache = {};
   let cycleAt = 0;
   function nodeColor(label) {
@@ -373,7 +383,7 @@ __CGR_APP_HEAD__
   nodes.forEach((n) => { if ((BASE_SIZE[n.label] || 0) >= 12) labelled.add(n.id); });
 
   const state = {
-    hiddenLabels: new Set([...EXTERNAL]), hiddenEdges: new Set(), focus: null, isolate: null,
+    hiddenLabels: new Set([...EXTERNAL, TESTS]), hiddenEdges: new Set(), focus: null, isolate: null,
     allLabels: false, selected: null, colorByCommunity: false, activeGroup: null, map: false, fromMap: false,
   };
   const INSIGHTS = DATA.insights || null;
@@ -562,8 +572,8 @@ __CGR_APP_HEAD__
 
   function visibleData() {
     if (state.map) return featureMap();
-    const shown = (n) => !state.hiddenLabels.has(n.label) ||
-      (EXTERNAL.has(n.label) && state.focus && state.focus.has(n.id));
+    const shown = (n) => (!state.hiddenLabels.has(n.label) ||
+      (EXTERNAL.has(n.label) && state.focus && state.focus.has(n.id))) && !(testsHidden() && isTest(n.id) && n.id !== state.selected);
     const keep = (n) => shown(n) && (!state.isolate || state.isolate.has(n.id));
     const vn = nodes.filter(keep);
     const ids = new Set(vn.map((n) => n.id));
@@ -577,6 +587,7 @@ __CGR_APP_HEAD__
   // is kept aside and comes back when the neighbourhood is left.
   let wholeGraphPositions = null, laidOutIsolate = null, mapLaidOut = false;
   function rebuild(recenter) {
+    if (typeof refreshFeatureCounts === 'function') { refreshFeatureCounts(); if (relationsReady) syncRelations(); }
     if (recenter) userMoved = false;
     if (recenter && !state.map) {
       recenterAfterLayout = true; userMoved = false; layoutDone = false;
@@ -938,12 +949,12 @@ __CGR_APP_HEAD__
   var relationsReady = false;
   function communitiesOf(ids) {
     const counts = new Map();
-    ids.forEach((id) => { const n = byId.get(id); if (n && n.cm != null) counts.set('cm:' + n.cm, (counts.get('cm:' + n.cm) || 0) + 1); });
+    visibleCode(ids).forEach((id) => { const n = byId.get(id); if (n && n.cm != null) counts.set('cm:' + n.cm, (counts.get('cm:' + n.cm) || 0) + 1); });
     return counts;
   }
   function featuresOf(ids) {
     const counts = new Map();
-    ids.forEach((id) => (featureOfNode.get(id) || []).forEach((w) => counts.set('feature:' + w, (counts.get('feature:' + w) || 0) + 1)));
+    visibleCode(ids).forEach((id) => (featureOfNode.get(id) || []).forEach((w) => counts.set('feature:' + w, (counts.get('feature:' + w) || 0) + 1)));
     return counts;
   }
   function syncRelations() {
@@ -1341,9 +1352,41 @@ __CGR_APP_HEAD__
   }
   // Community tooltips need the file and feature lookups, built after the
   // insights panel, so they are written here.
+  // The Tests row heads Node types; it needs file paths, so it is added here.
+  const testCount = nodes.filter((n) => isTest(n.id)).length;
+  if (testCount) {
+    toggleRow($('node-types'), TESTS, testCount, () => '#94a3b8', 'swatch', state.hiddenLabels);
+    const row = $('node-types').lastChild;
+    row.title = 'Test files and the code in them. Click to show or hide them.';
+    $('node-types').prepend(row);
+  }
+  // Feature counts follow the Tests switch: app code only while tests are hidden.
+  function refreshFeatureCounts() {
+    if (!relationsReady) return;
+    $('features').querySelectorAll('.nb[data-group]').forEach((row) => {
+      const ids = features.get(row.dataset.group.slice(8));
+      const meta = row.querySelector('.meta');
+      const n = ids ? visibleCode(ids).length : 0;
+      row.dataset.size = n;
+      if (meta) meta.textContent = fmt(n);
+    });
+    // Biggest first by what is counted now, unless a selection has reordered them.
+    if (!$('features').classList.contains('relating')) {
+      [...$('features').querySelectorAll('.nb[data-group]')].sort((a, b) => b.dataset.size - a.dataset.size)
+        .forEach((r, i) => { r.dataset.order = i; $('features').append(r); });
+    }
+  }
+  refreshFeatureCounts();
+  // A community is labelled by the features its code belongs to (auth,
+  // booking), which says what it does; its folder is in the tooltip.
   if (INSIGHTS) document.querySelectorAll('#i-communities .nb[data-group]').forEach((row) => {
     const c = INSIGHTS.communities.find((x) => 'cm:' + x.id === row.dataset.group);
-    if (c) row.title = communityTitle(c);
+    if (!c) return;
+    row.title = communityTitle(c);
+    if (!relationsReady) return;
+    const top = topOf(featuresOf(communityMembers(c.id)), 2).map(([k]) => k.slice(8));
+    const meta = row.querySelector('.meta');
+    if (top.length && meta) meta.textContent = top.join(' · ');
   });
 
   // ---- Toolbar ----
@@ -1379,7 +1422,7 @@ __CGR_APP_HEAD__
   $('t-labels').onclick = toggleLabels;
   $('t-reset').onclick = () => {
     state.map = false;
-    state.hiddenLabels.clear(); EXTERNAL.forEach((l) => state.hiddenLabels.add(l)); state.hiddenEdges.clear();
+    state.hiddenLabels.clear(); [...EXTERNAL, TESTS].forEach((l) => state.hiddenLabels.add(l)); state.hiddenEdges.clear();
     [...$('node-types').children, ...$('edge-types').children].forEach((r) => r._sync());
     state.activeGroup = null; syncGroupRows();
     clearSelection(); rebuild(true);
