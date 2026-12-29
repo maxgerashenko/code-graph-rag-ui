@@ -211,6 +211,16 @@ __CGR_APP_HEAD__
       <h2>Relationships <span class="h2-actions"><button id="edges-all" type="button">show all</button><button id="edges-none" type="button">hide all</button></span></h2>
       <div id="edge-types"></div>
     </div>
+    <div class="divider scope-ui" hidden></div>
+    <div class="section scope-ui" hidden>
+      <h2>Features <span class="h2-actions"><button class="scope-clear" type="button">show all</button></span></h2>
+      <div id="features"></div>
+    </div>
+    <div class="divider scope-ui" id="views-divider" hidden></div>
+    <div class="section scope-ui" id="views-section" hidden>
+      <h2>App views <span class="h2-actions"><button class="scope-clear" type="button">show all</button></span></h2>
+      <div id="views"></div>
+    </div>
   </div>
 </aside>
 
@@ -427,7 +437,7 @@ __CGR_APP_HEAD__
         const dim = focus && !focus.has(n.id);
         const size = ((BASE_SIZE[n.label] || 3.5) + Math.min(9, Math.sqrt(n.degree) * 0.8)) * NODE_SCALE;
         const lit = !dim && (labelled.has(n.id) || state.selected === n.id || (focus && focus.has(n.id)));
-        const showLabel = !dim && (state.allLabels || labelled.has(n.id) || (focus && focus.has(n.id)) || state.selected === n.id);
+        const showLabel = !dim && (state.allLabels || named.has(n.id) || (focus && focus.has(n.id)) || state.selected === n.id);
         return {
           size, color: dim ? faded : c, colorHover: c, colorSelected: c,
           borderColor: lit ? '#ffffff' : hexAlpha(c, 0.55), borderWidth: dim ? 0 : (lit ? 1 : 0.6), borderWidthSelected: 2.5,
@@ -435,7 +445,7 @@ __CGR_APP_HEAD__
           // Canvas blur is the costliest thing Orb draws, so only nodes worth finding glow.
           shadowColor: lit ? c : 'transparent', shadowSize: lit ? (state.selected === n.id ? 26 : 12) : 0,
           label: showLabel ? n.name : undefined, fontColor: labelColor, fontBackgroundColor: labelBg,
-          fontSize: size > 10 ? 6 : 4.5, fontFamily: 'Inter, system-ui, sans-serif',
+          fontSize: nameFont * (size > 10 ? 1.2 : 1), fontFamily: 'Inter, system-ui, sans-serif',
           zIndex: dim ? 0 : (state.selected === n.id ? 10 : 2),
         };
       },
@@ -459,12 +469,66 @@ __CGR_APP_HEAD__
   // Orb's setDefaultStyle only styles objects that have no style yet, so a
   // change of focus, theme or labels sets every object's style again.
   function applyStyles() {
+    pickNames();
     const style = buildStyle();
     orb.data.setDefaultStyle(style);
     orb.data.getNodes().forEach((n) => n.setStyle(style.getNodeStyle(n), { isNotifySkipped: true }));
     orb.data.getEdges().forEach((e) => e.setStyle(style.getEdgeStyle(e), { isNotifySkipped: true }));
   }
   function restyle() { applyStyles(); orb.render(); }
+
+  // ---- Names ----
+  // Orb skips a name under 6px on screen, so zoomed out to fit, every name
+  // was too small to draw. Names are drawn at a readable size instead, for the
+  // most important nodes on screen, as many as
+  // fit without overlapping: the hubs on the overview, more as you zoom in.
+  const LABEL_PX = 11;
+  // Projects, packages and the best-connected nodes come first; PageRank
+  // (call graph only) breaks ties.
+  const importance = (n) => (labelled.has(n.id) ? 1e6 : 0) + n.degree + (n.pr || 0) * nodes.length;
+  const byImportance = [...nodes].sort((a, b) => importance(b) - importance(a));
+  let named = new Set(labelled), nameFont = 4.5;
+  function pickNames() {
+    const renderer = orb._renderer, t = renderer && renderer.canvas.__zoom;
+    if (!t || !t.k) return false;
+    const W = renderer._width, H = renderer._height, hx = W / 2, hy = H / 2;
+    // A free-cell grid over the screen; a name takes the cells its box covers.
+    const CW = 8, CH = 8, cols = Math.ceil(W / CW) + 1, rows = Math.ceil(H / CH) + 1;
+    const taken = new Uint8Array(cols * rows);
+    const next = new Set();
+    for (const n of byImportance) {
+      const node = orb.data.getNodeById(n.id);
+      if (!node || (state.focus && !state.focus.has(n.id))) continue;
+      const c = node.getCenter();
+      if (c.x == null) continue;
+      const sx = t.k * (c.x + hx) + t.x;
+      const sy = t.k * (c.y + hy) + t.y + t.k * node.getBorderedRadius() + LABEL_PX;
+      const px = LABEL_PX * (node.getRadius() > 10 ? 1.2 : 1);
+      const w = Math.min(String(n.name || '').length, 48) * px * 0.6 + 6;
+      if (sx + w / 2 < 0 || sx - w / 2 > W || sy < 0 || sy > H) continue;
+      const c0 = Math.max(0, Math.floor((sx - w / 2) / CW)), c1 = Math.min(cols - 1, Math.floor((sx + w / 2) / CW));
+      const r0 = Math.max(0, Math.floor((sy - px * 0.75) / CH)), r1 = Math.min(rows - 1, Math.floor((sy + px * 0.75) / CH));
+      let free = true;
+      for (let r = r0; r <= r1 && free; r++) for (let q = c0; q <= c1; q++) if (taken[r * cols + q]) { free = false; break; }
+      if (!free) continue;
+      for (let r = r0; r <= r1; r++) taken.fill(1, r * cols + c0, r * cols + c1 + 1);
+      next.add(n.id);
+    }
+    // Names keep one size on screen at any zoom. Sizes come in steps, as Orb
+    // rasterises each name once per size.
+    const font = LABEL_PX / Math.pow(2, Math.round(Math.log2(t.k) * 4) / 4);
+    const changed = font !== nameFont || next.size !== named.size || [...next].some((id) => !named.has(id));
+    named = next; nameFont = font;
+    return changed;
+  }
+  function renameNodes() {
+    if (!pickNames()) return;
+    const style = buildStyle();
+    orb.data.getNodes().forEach((n) => n.setStyle(style.getNodeStyle(n), { isNotifySkipped: true }));
+    orb.render();
+  }
+  let nameTimer = null;
+  const scheduleNames = () => { clearTimeout(nameTimer); nameTimer = setTimeout(renameNodes, 120); };
 
   function visibleData() {
     const keep = (n) => !state.hiddenLabels.has(n.label) && (!state.isolate || state.isolate.has(n.id));
@@ -555,9 +619,11 @@ __CGR_APP_HEAD__
   orb.events.on(Orb.OrbEventType.SIMULATION_STEP, (e) => {
     $('loader-text').textContent = 'Laying out the graph… ' + Math.round((e.progress || 0) * 100) + '%';
     const now = Date.now();
-    if (recenterAfterLayout && !userMoved && now - lastStepFit > 500) { lastStepFit = now; fitView(); }
+    if (now - lastStepFit > 500) { lastStepFit = now; if (recenterAfterLayout && !userMoved) fitView(); scheduleNames(); }
   });
+  orb.events.on(Orb.OrbEventType.TRANSFORM, scheduleNames);
   orb.events.on(Orb.OrbEventType.SIMULATION_END, () => {
+    scheduleNames();
     if (recenterAfterLayout) { recenterAfterLayout = false; if (!userMoved) fitView(); }
     $('loader').classList.add('done');
   });
@@ -610,7 +676,7 @@ __CGR_APP_HEAD__
     if (state.hiddenLabels.has(n.label)) { state.hiddenLabels.delete(n.label); [...$('node-types').children].forEach((r) => r._sync()); }
     // Leaving an isolated group puts the whole graph back, so it is refitted.
     const leftGroup = Boolean(state.isolate && !state.isolate.has(id));
-    if (leftGroup) { state.isolate = null; state.activeGroup = null; if (INSIGHTS) syncGroupRows(); }
+    if (leftGroup) { state.isolate = null; state.activeGroup = null; syncGroupRows(); }
     state.selected = id;
     state.focus = neighbourhood(id, 1);
     if (opts && opts.isolate) state.isolate = state.focus;
@@ -619,7 +685,7 @@ __CGR_APP_HEAD__
   }
   function clearSelection() {
     state.selected = null; state.focus = null; state.activeGroup = null;
-    if (INSIGHTS) syncGroupRows();
+    syncGroupRows();
     const wasIsolated = Boolean(state.isolate); state.isolate = null;
     $('details').classList.remove('open');
     if (wasIsolated) rebuild(true); else restyle();
@@ -779,7 +845,7 @@ __CGR_APP_HEAD__
     rebuild(true);
   }
   function syncGroupRows() {
-    document.querySelectorAll('#insights .nb[data-group]').forEach((r) => r.classList.toggle('active', r.dataset.group === state.activeGroup));
+    document.querySelectorAll('.nb[data-group]').forEach((r) => r.classList.toggle('active', r.dataset.group === state.activeGroup));
   }
   function listRow(color, name, meta, title) {
     const row = document.createElement('div'); row.className = 'nb'; row.style.setProperty('--c', color); row.title = title || name;
@@ -851,6 +917,79 @@ __CGR_APP_HEAD__
     toggleInsights(!window.matchMedia('(max-width: 900px)').matches);
   }
 
+  // ---- Features and app views ----
+  // A feature is a folder of the app (app/api, app/rag, web/src/chat); an app
+  // view is a screen, page or router file. Both come from file paths, so they
+  // work for any repository: a feature shows the code inside its folder, a
+  // view shows its file and everything it reaches through calls and imports.
+  const PARENT_EDGES = new Set(['DEFINES', 'DEFINES_METHOD']);
+  const parentOf = new Map();
+  edges.forEach((e) => { if (PARENT_EDGES.has(e.type)) parentOf.set(e.end, e.start); });
+  function pathOf(n) {
+    let cur = n;
+    for (let i = 0; i < 4 && cur; i++) {
+      if (cur.path) return cur.path;
+      cur = byId.get(parentOf.get(cur.id));
+    }
+    return '';
+  }
+  const CONTAINER_LABELS = new Set(['Project', 'Package', 'Folder']);
+  // Folders that only wrap the code (src, lib) do not name a feature, so the
+  // feature is the folder below them.
+  const WRAPPERS = new Set(['src', 'lib', 'source', 'packages', 'apps']);
+  function featureOf(path) {
+    const parts = path.split('/');
+    parts.pop();
+    if (!parts.length) return '';
+    let depth = 2;
+    while (depth < parts.length && WRAPPERS.has(parts[depth - 1])) depth++;
+    return parts.slice(0, Math.min(depth, parts.length)).join('/');
+  }
+  const VIEW_FILE = /(^|\/)(pages|routes|views|screens|app\/api|api|routers)\/[^/]+$|(Screen|Page|View|App|Sheet|Route|Router)s?\.(tsx|jsx|vue|svelte|ts|js)$|(^|\/)[^/]*(routes?|router|views?)\.py$|(^|\/)\+page\.svelte$/;
+  const featureMembers = new Map(), viewFiles = new Map();
+  nodes.forEach((n) => {
+    if (CONTAINER_LABELS.has(n.label)) return;
+    const path = pathOf(n);
+    if (!path) return;
+    const f = featureOf(path);
+    if (f) { if (!featureMembers.has(f)) featureMembers.set(f, new Set()); featureMembers.get(f).add(n.id); }
+    if (VIEW_FILE.test(path)) { if (!viewFiles.has(path)) viewFiles.set(path, new Set()); viewFiles.get(path).add(n.id); }
+  });
+  const VIEW_DEPTH = 3;
+  const STRUCTURE_ONLY = /^CONTAINS/;
+  function reachFrom(ids) {
+    const seen = new Set(ids); let frontier = [...ids];
+    for (let d = 0; d < VIEW_DEPTH && frontier.length; d++) {
+      const next = [];
+      frontier.forEach((id) => adjacency.get(id).forEach((e) => {
+        if (e.start !== id || STRUCTURE_ONLY.test(e.type) || state.hiddenEdges.has(e.type)) return;
+        const other = byId.get(e.end);
+        if (!other || CONTAINER_LABELS.has(other.label) || seen.has(e.end)) return;
+        seen.add(e.end); next.push(e.end);
+      }));
+      frontier = next;
+    }
+    return seen;
+  }
+  function scopeRow(container, key, label, count, ids) {
+    const row = listRow(nodeColor('scope:' + key.split('/')[0]), label, fmt(count), key);
+    row.dataset.group = key;
+    row.onclick = () => showGroup(key, ids());
+    container.append(row);
+  }
+  if (featureMembers.size > 1) {
+    document.querySelectorAll('.scope-ui').forEach((el) => { el.hidden = false; });
+    [...featureMembers].sort((a, b) => a[0].localeCompare(b[0])).forEach(([f, ids]) =>
+      scopeRow($('features'), 'feature:' + f, f, ids.size, () => ids));
+    if (!viewFiles.size) { $('views-section').hidden = true; $('views-divider').hidden = true; }
+    [...viewFiles].sort((a, b) => a[0].localeCompare(b[0])).forEach(([path, ids]) => {
+      const name = path.split('/').pop().replace(/\.[^.]+$/, '');
+      scopeRow($('views'), 'view:' + path, name, ids.size, () => reachFrom(ids));
+      $('views').lastChild.querySelector('.meta').textContent = path.split('/').slice(-3, -1).join('/');
+    });
+    document.querySelectorAll('.scope-clear').forEach((b) => { b.onclick = () => { if (state.activeGroup) showGroup(state.activeGroup, null); }; });
+  }
+
   // ---- Toolbar ----
   const legendBtn = $('t-legend');
   function toggleHideAll() {
@@ -885,7 +1024,7 @@ __CGR_APP_HEAD__
   $('t-reset').onclick = () => {
     state.hiddenLabels.clear(); state.hiddenEdges.clear();
     [...$('node-types').children, ...$('edge-types').children].forEach((r) => r._sync());
-    state.activeGroup = null; if (INSIGHTS) syncGroupRows();
+    state.activeGroup = null; syncGroupRows();
     clearSelection(); rebuild(true);
   };
   const THEME_KEY = 'cgr-graph-theme';

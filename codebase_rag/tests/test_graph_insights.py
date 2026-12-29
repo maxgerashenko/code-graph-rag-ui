@@ -63,6 +63,20 @@ class TestCallAnalysis:
         assert by_id[1] == by_id[2] == by_id[3] != by_id[4] == by_id[5] == by_id[6]
         assert float(str(summary["modularity"])) > 0.3
 
+    def test_a_function_without_a_path_takes_its_files(self) -> None:
+        nodes = [
+            {"id": 10, "label": "Module", "name": "m", "path": "src/x/m.py"},
+            *({"id": i, "label": "Function", "name": f"f{i}"} for i in (1, 2)),
+        ]
+        edges = [
+            {"s": 10, "t": 1, "k": "DEFINES"},
+            {"s": 10, "t": 2, "k": "DEFINES"},
+            *_calls((1, 2)),
+        ]
+        communities = add_call_analysis(nodes, edges)["communities"]
+        assert isinstance(communities, list)
+        assert communities[0]["folder"] == "src/x"
+
     def test_only_functions_and_methods_and_their_calls_count(self) -> None:
         nodes = [_fn(1, "a"), _fn(2, "a", "Method"), _fn(3, "a", "Class")]
         edges = [*_calls((1, 2), (1, 3)), {"s": 2, "t": 1, "k": "IMPORTS"}]
