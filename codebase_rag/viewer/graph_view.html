@@ -1366,8 +1366,15 @@ __CGR_APP_HEAD__
     $('features').querySelectorAll('.nb[data-group]').forEach((row) => {
       const ids = features.get(row.dataset.group.slice(8));
       const meta = row.querySelector('.meta');
-      if (ids && meta) meta.textContent = fmt(visibleCode(ids).length);
+      const n = ids ? visibleCode(ids).length : 0;
+      row.dataset.size = n;
+      if (meta) meta.textContent = fmt(n);
     });
+    // Biggest first by what is counted now, unless a selection has reordered them.
+    if (!$('features').classList.contains('relating')) {
+      [...$('features').querySelectorAll('.nb[data-group]')].sort((a, b) => b.dataset.size - a.dataset.size)
+        .forEach((r, i) => { r.dataset.order = i; $('features').append(r); });
+    }
   }
   refreshFeatureCounts();
   // A community is labelled by the features its code belongs to (auth,
