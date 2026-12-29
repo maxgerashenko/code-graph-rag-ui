@@ -42,7 +42,7 @@ def make_handler(render: PageRenderer) -> type[BaseHTTPRequestHandler]:
                 message = cs.VIEWER_SERVER_RENDER_FAILED.format(error=error)
                 self._send(
                     HTTPStatus.INTERNAL_SERVER_ERROR,
-                    f"<p>{html.escape(message)}</p>",
+                    cs.VIEWER_SERVER_ERROR_PAGE.format(message=html.escape(message)),
                     send_body,
                 )
                 return
@@ -51,15 +51,19 @@ def make_handler(render: PageRenderer) -> type[BaseHTTPRequestHandler]:
         def _send(self, status: HTTPStatus, page: str, send_body: bool) -> None:
             body = page.encode(cs.ENCODING_UTF8)
             self.send_response(status)
-            self.send_header("Content-Type", cs.VIEWER_SERVER_CONTENT_TYPE)
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header(
+                cs.VIEWER_SERVER_HEADER_CONTENT_TYPE, cs.VIEWER_SERVER_CONTENT_TYPE
+            )
+            self.send_header(cs.VIEWER_SERVER_HEADER_CONTENT_LENGTH, str(len(body)))
             # Every load must read the graph again, not a cached copy.
-            self.send_header("Cache-Control", "no-store")
+            self.send_header(
+                cs.VIEWER_SERVER_HEADER_CACHE_CONTROL, cs.VIEWER_SERVER_NO_STORE
+            )
             self.end_headers()
             if send_body:
                 self.wfile.write(body)
 
-        def log_message(self, format: str, *args: object) -> None:
+        def log_message(self, format: str, *args: str | int) -> None:
             # http.server writes each request to stderr; that would interleave
             # with the console output, so requests go to the debug log only.
             logger.debug(format % args)
@@ -78,5 +82,5 @@ def server_url(server: HTTPServer) -> str:
     host = address.decode() if isinstance(address, bytes | bytearray) else str(address)
     shown = cs.VIEWER_SERVER_LOCALHOST if host in cs.VIEWER_SERVER_LOOPBACK else host
     if ":" in shown:
-        shown = f"[{shown}]"
-    return f"http://{shown}:{port}/"
+        shown = cs.VIEWER_SERVER_IPV6_HOST.format(host=shown)
+    return cs.VIEWER_SERVER_URL.format(host=shown, port=port)

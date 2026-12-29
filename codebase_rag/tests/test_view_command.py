@@ -13,6 +13,7 @@ import urllib.request
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from http.server import HTTPServer
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,7 +26,7 @@ from codebase_rag import cli
 from codebase_rag import constants as cs
 from codebase_rag.cli import app
 from codebase_rag.config import settings
-from codebase_rag.graph_server import create_server, server_url
+from codebase_rag.graph_server import PageRenderer, create_server, server_url
 from codebase_rag.types_defs import GraphData, GraphMetadata
 
 
@@ -40,8 +41,8 @@ def _graph(name: str) -> GraphData:
 
 
 @contextmanager
-def _serving(render: object) -> Iterator[HTTPServer]:
-    server = create_server("127.0.0.1", 0, render)  # type: ignore[arg-type]
+def _serving(render: PageRenderer) -> Iterator[HTTPServer]:
+    server = create_server("127.0.0.1", 0, render)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -175,7 +176,7 @@ def _run(args: list[str]) -> Result:
     return CliRunner().invoke(app, ["view", *args])
 
 
-def _renderer(server: MagicMock) -> object:
+def _renderer(server: MagicMock) -> PageRenderer:
     return server.create.call_args.args[2]
 
 
@@ -206,20 +207,20 @@ class TestViewCommand:
         assert _run([]).exit_code == 0
         render = _renderer(server)
         ingestor.export_graph_to_dict.return_value = _graph("before")
-        first = render()  # type: ignore[operator]
+        first = render()
         ingestor.export_graph_to_dict.return_value = _graph("after")
-        second = render()  # type: ignore[operator]
+        second = render()
         assert ingestor.export_graph_to_dict.call_count == 2
         assert "<title>before" in first
         assert "<title>after" in second
 
     def test_repo_path_scopes_the_view_to_its_project(
-        self, ingestor: MagicMock, server: MagicMock, tmp_path: object
+        self, ingestor: MagicMock, server: MagicMock, tmp_path: Path
     ) -> None:
         with patch("codebase_rag.cli.derive_project_name", return_value="alpha"):
             result = _run(["--repo-path", str(tmp_path)])
         assert result.exit_code == 0, result.output
-        _renderer(server)()  # type: ignore[operator]
+        _renderer(server)()
         ingestor.export_graph_to_dict.assert_called_with(["alpha"])
 
     def test_an_unindexed_project_fails_before_serving(

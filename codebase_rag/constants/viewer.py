@@ -68,5 +68,12 @@ VIEWER_SERVER_LOCALHOST = "localhost"
 VIEWER_SERVER_LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 VIEWER_SERVER_PAGE_PATHS = frozenset({"/", "/index.html"})
 VIEWER_SERVER_CONTENT_TYPE = "text/html; charset=utf-8"
+VIEWER_SERVER_HEADER_CONTENT_TYPE = "Content-Type"
+VIEWER_SERVER_HEADER_CONTENT_LENGTH = "Content-Length"
+VIEWER_SERVER_HEADER_CACHE_CONTROL = "Cache-Control"
+VIEWER_SERVER_NO_STORE = "no-store"
+VIEWER_SERVER_URL = "http://{host}:{port}/"
+VIEWER_SERVER_IPV6_HOST = "[{host}]"
+VIEWER_SERVER_ERROR_PAGE = "<p>{message}</p>"
 VIEWER_SERVER_NOT_FOUND = "<p>Not found. The graph view is at /.</p>"
 VIEWER_SERVER_RENDER_FAILED = "Could not read the graph: {error}"
