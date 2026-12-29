@@ -197,6 +197,17 @@ class TestPage:
         assert 'id="map-back"' in page
         assert "function featureMap()" in page and "function openFeature(word)" in page
 
+    def test_features_and_communities_point_at_each_other(self) -> None:
+        # Selecting a feature marks the communities sharing its code, and the
+        # reverse; both rows explain themselves in a tooltip.
+        page = render_graph_html(SAMPLE)
+        assert "function syncRelations()" in page
+        assert "function featureTitle(w)" in page and "function communityTitle(c)" in page
+
+    def test_tests_and_scripts_never_name_a_feature(self) -> None:
+        page = render_graph_html(SAMPLE)
+        assert "if (!namesFeatures(path)) return;" in page
+
     def test_a_placeholder_spelled_in_the_graph_is_left_alone(self) -> None:
         graph = _graph([_node(1, "Function", name=cs.VIEWER_PLACEHOLDER_ORB_URL)], [])
         assert (
