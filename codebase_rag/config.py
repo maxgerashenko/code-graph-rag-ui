@@ -819,6 +819,9 @@ settings, settings_errors = load_settings(_INHERITED_ENV, _DOTENV_REFUSED)
 
 CGRIGNORE_FILENAME = ".cgrignore"
 GITIGNORE_FILENAME = ".gitignore"
+# The repository's own ignore list, kept out of version control: where
+# people list local-only folders such as linked worktrees (.claude/worktrees).
+GIT_INFO_EXCLUDE = (".git", "info", "exclude")
 
 
 EMPTY_CGRIGNORE = CgrignorePatterns(exclude=frozenset(), unignore=frozenset())
@@ -874,9 +877,14 @@ def load_ignore_patterns(repo_path: Path) -> CgrignorePatterns:
     # the upgrade path if real repos need it.
     cgr = _load_ignore_file(repo_path / CGRIGNORE_FILENAME)
     git = _load_ignore_file(repo_path / GITIGNORE_FILENAME)
-    negations = cgr.unignore | git.unignore
+    # Read like .gitignore: a folder git ignores locally (worktrees checked
+    # out inside the repository, scratch output) is no more source than one
+    # ignored in the committed file. In a linked worktree .git is a file, so
+    # this finds nothing there, as before.
+    local = _load_ignore_file(repo_path.joinpath(*GIT_INFO_EXCLUDE))
+    negations = cgr.unignore | git.unignore | local.unignore
     return CgrignorePatterns(
-        exclude=cgr.exclude | (git.exclude - negations),
+        exclude=cgr.exclude | ((git.exclude | local.exclude) - negations),
         unignore=negations | _tracked_source_dirs(repo_path),
     )
 

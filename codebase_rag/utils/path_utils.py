@@ -314,6 +314,13 @@ def should_skip_path(
     except ValueError:
         return True
     rel_path = cached_relative_path(path, repo_path)
+    # Git's own store is not source unless an unignore names it outright: an
+    # unanchored `!` line made the structure walk descend into .git and give
+    # every objects/xx directory a Folder node.
+    if cs.GIT_DIR_NAME in rel_path.parts and not (
+        unignore_paths and any(cs.GIT_DIR_NAME in u for u in unignore_paths)
+    ):
+        return True
     rel_path_str = rel_path.as_posix()
     # a trailing slash marks the path as a directory for dir-only patterns.
     match_path = rel_path_str if _is_file else f"{rel_path_str}/"
