@@ -74,6 +74,9 @@ VIEWER_PAGERANK_TOLERANCE = 1e-8
 # Fixed, so the same graph always gets the same communities and colours.
 VIEWER_COMMUNITY_SEED = 42
 VIEWER_ROOT_FOLDER = "."
+VIEWER_DEFINES_EDGES = frozenset({"DEFINES", "DEFINES_METHOD"})
+# File -> class -> method is the deepest DEFINES chain the graph holds.
+VIEWER_PATH_OWNER_DEPTH = 4
 VIEWER_KEY_PAGERANK = "pr"
 VIEWER_KEY_COMMUNITY = "cm"
 VIEWER_KEY_DEAD = "dead"
@@ -106,6 +109,10 @@ VIEWER_SCRIPT_ESCAPES = {
 # `cgr view`: the same page, served over HTTP and rebuilt on every load.
 VIEWER_SERVER_DEFAULT_HOST = "127.0.0.1"
 VIEWER_SERVER_DEFAULT_PORT = 8765
+# `cgr view` draws whole repositories: a graph of a few thousand functions
+# plus their files and modules runs past the export's 5,000, and a cut graph
+# drops the edges to every node it leaves out.
+VIEWER_SERVER_MAX_NODES = 25000
 VIEWER_SERVER_LOCALHOST = "localhost"
 VIEWER_SERVER_LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 VIEWER_SERVER_PAGE_PATHS = frozenset({"/", "/index.html"})

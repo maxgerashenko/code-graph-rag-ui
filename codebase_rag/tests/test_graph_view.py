@@ -179,6 +179,16 @@ class TestPage:
         assert 'id="nodes-all"' in page and 'id="nodes-none"' in page
         assert 'id="edges-all"' in page and 'id="edges-none"' in page
 
+    def test_libraries_start_hidden_and_are_drawn_apart_from_project_code(
+        self,
+    ) -> None:
+        # Third-party packages are shown around a pressed node only, as grey
+        # diamonds, so they neither crowd the overview nor pass for own code.
+        page = render_graph_html(SAMPLE)
+        assert "new Set(['ExternalPackage', 'ExternalModule'])" in page
+        assert "hiddenLabels: new Set([...EXTERNAL])" in page
+        assert "shape: external ? 'diamond'" in page
+
     def test_a_placeholder_spelled_in_the_graph_is_left_alone(self) -> None:
         graph = _graph([_node(1, "Function", name=cs.VIEWER_PLACEHOLDER_ORB_URL)], [])
         assert (

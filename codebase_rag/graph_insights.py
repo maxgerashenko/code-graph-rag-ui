@@ -74,6 +74,33 @@ def _top_folder(paths: Iterable[str]) -> tuple[str, int]:
     return folder, round(100 * hits / len(folders))
 
 
+def _paths_by_owner(
+    nodes: Sequence[ViewNode], edges: Sequence[ViewEdge]
+) -> dict[object, str]:
+    # A function or method often carries no path of its own; it lives in
+    # the file or class that DEFINES it, so its path is found up that chain.
+    own = {
+        node[cs.VIEWER_KEY_ID]: str(node.get(cs.VIEWER_KEY_PATH) or "")
+        for node in nodes
+    }
+    parent = {
+        edge[cs.VIEWER_KEY_TARGET]: edge[cs.VIEWER_KEY_SOURCE]
+        for edge in edges
+        if edge[cs.VIEWER_KEY_KIND] in cs.VIEWER_DEFINES_EDGES
+    }
+    resolved: dict[object, str] = {}
+    for node_id in own:
+        current: object = node_id
+        for _ in range(cs.VIEWER_PATH_OWNER_DEPTH):
+            if own.get(current):
+                resolved[node_id] = own[current]
+                break
+            if current not in parent:
+                break
+            current = parent[current]
+    return resolved
+
+
 def add_call_analysis(
     nodes: Sequence[ViewNode], edges: Sequence[ViewEdge]
 ) -> dict[str, object]:
@@ -94,6 +121,7 @@ def add_call_analysis(
         )
     )
     ids = list(functions)
+    paths = _paths_by_owner(nodes, edges)
     for node_id, value in _pagerank(ids, calls).items():
         functions[node_id][cs.VIEWER_KEY_PAGERANK] = round(value, 6)
 
@@ -113,9 +141,7 @@ def add_call_analysis(
     )
     communities: list[dict[str, object]] = []
     for index, members in enumerate(groups):
-        folder, share = _top_folder(
-            str(functions[m].get(cs.VIEWER_KEY_PATH) or "") for m in members
-        )
+        folder, share = _top_folder(paths.get(m, "") for m in members)
         for member in members:
             functions[member][cs.VIEWER_KEY_COMMUNITY] = index
         communities.append(

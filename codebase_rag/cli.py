@@ -1968,6 +1968,9 @@ def view(
     host: str = typer.Option(
         cs.VIEWER_SERVER_DEFAULT_HOST, "--host", help=ch.HELP_VIEW_HOST
     ),
+    max_nodes: int = typer.Option(
+        cs.VIEWER_SERVER_MAX_NODES, "--max-nodes", min=1, help=ch.HELP_VIEW_MAX_NODES
+    ),
 ) -> None:
     from .graph_insights import collect_issues
     from .graph_server import create_server, lan_urls, server_url
@@ -1993,7 +1996,9 @@ def view(
         with connect_memgraph(batch_size=1) as ingestor:
             graph = ingestor.export_graph_to_dict(requested)
             issues = collect_issues(ingestor, requested or ingestor.list_projects())
-        return render_graph_html(graph, app_head=True, issues=issues)
+        return render_graph_html(
+            graph, max_nodes=max_nodes, app_head=True, issues=issues
+        )
 
     try:
         server = create_server(host, port, render)

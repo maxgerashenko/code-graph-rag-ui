@@ -7,6 +7,7 @@ from codebase_rag.config import (
     GITIGNORE_FILENAME,
     load_ignore_patterns,
 )
+from codebase_rag.utils.path_utils import should_skip_path
 
 
 def test_gitignore_excludes_are_loaded(tmp_path: Path) -> None:
@@ -81,3 +82,31 @@ def test_no_ignore_files_yields_empty(tmp_path: Path) -> None:
 
     assert result.exclude == frozenset()
     assert result.unignore == frozenset()
+
+
+def test_git_info_exclude_is_read_like_gitignore(tmp_path: Path) -> None:
+    # Worktrees checked out inside the repository are usually ignored only
+    # here, where they stay out of the committed .gitignore; their folders
+    # were indexed as Folder and Package nodes.
+    (tmp_path / ".git" / "info").mkdir(parents=True)
+    (tmp_path / ".git" / "info" / "exclude").write_text(
+        "# local\n.claude/worktrees/\n!keep/\n", encoding="utf-8"
+    )
+    result = load_ignore_patterns(tmp_path)
+    assert ".claude/worktrees/" in result.exclude
+    assert "keep/" in result.unignore
+
+
+def test_a_linked_worktree_has_no_info_exclude_to_read(tmp_path: Path) -> None:
+    (tmp_path / ".git").write_text("gitdir: /elsewhere\n", encoding="utf-8")
+    assert not load_ignore_patterns(tmp_path).exclude
+
+
+def test_nothing_under_dot_git_is_walked_even_with_a_broad_unignore(
+    tmp_path: Path,
+) -> None:
+    objects = tmp_path / ".git" / "objects" / "00"
+    objects.mkdir(parents=True)
+    assert should_skip_path(
+        objects, tmp_path, unignore_paths=frozenset({"*.md", "**/keep"})
+    )

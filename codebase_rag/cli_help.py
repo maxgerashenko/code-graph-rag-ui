@@ -589,6 +589,10 @@ HELP_VIEW_WORKSPACE = "Show only the projects defined in workspace NAME."
 HELP_VIEW_REPO_PATH = (
     "Show the project this repository was indexed as, alongside any --project."
 )
+HELP_VIEW_MAX_NODES = (
+    "Draw at most this many nodes, keeping the most connected; edges to the "
+    "rest are left out."
+)
 HELP_VIEW_PORT = "Port to serve on; 0 picks a free one."
 HELP_VIEW_HOST = (
     "Address to serve on. The default is reachable from this machine only; "
