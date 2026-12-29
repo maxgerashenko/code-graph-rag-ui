@@ -951,6 +951,8 @@ __CGR_APP_HEAD__
     document.querySelectorAll('.nb .rel').forEach((e) => e.remove());
     document.querySelectorAll('.nb.related').forEach((r) => r.classList.remove('related'));
     document.querySelectorAll('.relating').forEach((p) => p.classList.remove('relating'));
+    document.querySelectorAll('.more[data-label]').forEach((m) => { m.textContent = m.dataset.label; });
+    [$('features'), $('i-communities')].forEach(restoreOrder);
     let target = null, counts = null;
     if (g.startsWith('feature:') && INSIGHTS) {
       target = $('i-communities'); counts = communitiesOf(features.get(g.slice(8)) || []);
@@ -959,7 +961,6 @@ __CGR_APP_HEAD__
     }
     if (!target || !counts || !counts.size) return;
     target.classList.add('relating');
-    let first = null;
     target.querySelectorAll('.nb[data-group]').forEach((row) => {
       const n = counts.get(row.dataset.group);
       if (!n) return;
@@ -967,9 +968,27 @@ __CGR_APP_HEAD__
       const b = document.createElement('span'); b.className = 'rel'; b.textContent = fmt(n);
       b.title = fmt(n) + ' nodes shared';
       row.querySelector('.n').after(b);
-      if (!first) first = row;
     });
-    if (first) first.scrollIntoView({ block: 'nearest' });
+    // Marked rows move to the top, biggest share first, so none sit below
+    // the fold; communities too small to have a row are counted on "+ N smaller".
+    const rows = [...target.querySelectorAll('.nb[data-group]')];
+    rows.forEach((r, i) => { if (r.dataset.order == null) r.dataset.order = i; });
+    const tail = target.querySelector('.more');
+    rows.sort((a, b) => (counts.get(b.dataset.group) || 0) - (counts.get(a.dataset.group) || 0) || a.dataset.order - b.dataset.order)
+      .forEach((r) => target.insertBefore(r, tail));
+    const shown = new Set(rows.map((r) => r.dataset.group));
+    const hidden = [...counts.keys()].filter((k) => !shown.has(k)).length;
+    if (tail && hidden) {
+      if (!tail.dataset.label) tail.dataset.label = tail.textContent;
+      tail.textContent = tail.dataset.label + ' · ' + hidden + ' of them also touched';
+    }
+    target.scrollTop = 0;
+  }
+  function restoreOrder(list) {
+    if (!list) return;
+    const tail = list.querySelector('.more');
+    [...list.querySelectorAll('.nb[data-group]')].filter((r) => r.dataset.order != null)
+      .sort((a, b) => a.dataset.order - b.dataset.order).forEach((r) => list.insertBefore(r, tail));
   }
   const topOf = (counts, k) => [...counts].sort((a, b) => b[1] - a[1]).slice(0, k);
   const listOf = (items, more) => items.join(', ') + (more > 0 ? ' (+' + fmt(more) + ' more)' : '');
