@@ -587,7 +587,8 @@ __CGR_APP_HEAD__
     if (state.map !== mapLaidOut) {
       mapLaidOut = state.map;
       const type = state.map ? 'circular' : $('t-layout').value;
-      orb.setSettings({ layout: type === 'force' ? { type, options: FORCE } : { type } });
+      orb.setSettings({ layout: state.map ? { type, options: { radius: mapRadius(), centerX: 0, centerY: 0 } }
+        : (type === 'force' ? { type, options: FORCE } : { type }) });
     }
     const data = visibleData();
     if (!state.map) syncStats({ nodes: data.nodes.length, edges: data.edges.length });
@@ -627,6 +628,7 @@ __CGR_APP_HEAD__
     return r;
   }
   function fitView() {
+    if (state.map) { fitMap(); return; }
     const renderer = orb._renderer;
     const box = orb.data.getBoundingBox();
     if (!renderer || !box || !isFinite(box.width) || !orb.data.getNodeCount()) { orb.recenter(); return; }
@@ -636,11 +638,8 @@ __CGR_APP_HEAD__
     const b = fit.apply([box.x + box.width + half[0], box.y + box.height + half[1]]);
     const w = Math.max(1, b[0] - a[0]), h = Math.max(1, b[1] - a[1]);
     const free = freeRect();
-    // The box spans node centres; feature discs and their names reach well
-    // past it, so the map leaves room for them.
-    const f = Math.min((free.right - free.left) / w, (free.bottom - free.top) / h) * (state.map ? 0.72 : 1);
-    // A feature map of a few nodes is not blown up to fill the screen.
-    const k = Math.max(0.02, Math.min(state.map ? 2.4 : 4, fit.k * f));
+    const f = Math.min((free.right - free.left) / w, (free.bottom - free.top) / h);
+    const k = Math.max(0.02, Math.min(4, fit.k * f));
     const scale = k / fit.k;
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const goal = [(free.left + free.right) / 2, (free.top + free.bottom) / 2];
@@ -1006,7 +1005,8 @@ __CGR_APP_HEAD__
     'integration handler handlers manager provider context constant constants module package file get set make ' +
     'run build the and for with from to of in on by is it this that public private static asset assets image images ' +
     'icon icons font fonts design question questions readme claude agent agents skill skills sheet layout app ' +
-    'issue version check feature use auto merge migration demo number status live').split(' '));
+    'issue version check feature use auto merge migration demo number status live pull event tool tools refresh ' +
+    'user content playwright').split(' '));
   // Docs, plans and repository tooling describe features rather than being
   // them, so only code files name and join features.
   const NOT_CODE = /\.(md|mdx|txt|rst|json|ya?ml|toml|lock|cfg|ini|csv|svg|png|jpe?g)$/i;
@@ -1106,7 +1106,7 @@ __CGR_APP_HEAD__
   const maxFeatureSize = Math.max(1, ...[...features.values()].map((ids) => ids.size));
   function featureNodeStyle(n) {
     const c = nodeColor('scope:' + n.name);
-    const size = 4 + 8 * Math.sqrt(n.size / maxFeatureSize);
+    const size = 4 + (MAP_DISC_MAX - 4) * Math.sqrt(n.size / maxFeatureSize);
     return {
       size, color: c, colorHover: c, colorSelected: c, shape: 'circle',
       borderColor: '#ffffff', borderWidth: 1.5, borderColorHover: '#ffffff', borderWidthSelected: 2.5, borderColorSelected: '#ffffff',
@@ -1114,6 +1114,23 @@ __CGR_APP_HEAD__
       label: n.name + '  ' + fmt(n.size), fontColor: css('--label'), fontBackgroundColor: css('--label-bg'),
       fontSize: Math.max(6, size * 0.5), fontFamily: 'Inter, system-ui, sans-serif', zIndex: 2,
     };
+  }
+  // The ring is wide enough that each disc's name, drawn below it, clears the
+  // next disc down; its size is known up front, so the map is fitted to it
+  // without waiting for the layout to place the discs.
+  const MAP_DISC_MAX = 12, MAP_SPACING = 2 * MAP_DISC_MAX + 26;
+  const mapRadius = () => Math.max(60, (featureWords.length * MAP_SPACING) / (2 * Math.PI));
+  function fitMap() {
+    const renderer = orb._renderer;
+    if (!renderer || !renderer.canvas) return;
+    const free = freeRect(), reach = mapRadius() + MAP_DISC_MAX + 40;
+    const k = Math.min(2.4, Math.min(free.right - free.left, free.bottom - free.top) / (2 * reach));
+    const goal = [(free.left + free.right) / 2, (free.top + free.bottom) / 2];
+    const Zoom = renderer.canvas.__zoom ? renderer.canvas.__zoom.constructor : null;
+    if (!Zoom) return;
+    const t = new Zoom(k, goal[0] - k * renderer._width / 2, goal[1] - k * renderer._height / 2);
+    renderer.canvas.__zoom = t;
+    orb.zoomed({ transform: t });
   }
   const maxLink = () => Math.max(1, ...featureMap().edges.map((e) => e.weight));
   function featureEdgeStyle(e) {
@@ -1134,7 +1151,7 @@ __CGR_APP_HEAD__
     rebuild(true);
     // The ring layout lands after the first frame, so fit again once it has.
     // Orb also animates its own fit when the layout type changes; this one wins.
-    [120, 650, 1500].forEach((ms) => setTimeout(() => { if (state.map) fitView(); }, ms));
+    [120, 650].forEach((ms) => setTimeout(() => { if (state.map) fitView(); }, ms));
   }
   function openFeature(word) {
     const ids = features.get(word);
