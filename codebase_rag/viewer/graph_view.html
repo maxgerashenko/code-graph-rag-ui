@@ -480,7 +480,7 @@ __CGR_APP_HEAD__
   // is kept aside and comes back when the neighbourhood is left.
   let wholeGraphPositions = null, laidOutIsolate = null;
   function rebuild(recenter) {
-    if (recenter) recenterAfterLayout = true;
+    if (recenter) { recenterAfterLayout = true; userMoved = false; }
     orb.data.getNodePositions().forEach((p) => { if (p.x != null) positions.set(p.id, { x: p.x, y: p.y }); });
     if (state.isolate && state.isolate !== laidOutIsolate) {
       if (!wholeGraphPositions) wholeGraphPositions = new Map(positions);
@@ -493,16 +493,78 @@ __CGR_APP_HEAD__
     orb.data.setup(visibleData());
     applyStyles();
     orb.render(() => {
-      if (recenter || firstRender) orb.recenter();
+      if (recenter || firstRender) fitView();
       if (firstRender) { firstRender = false; $('loader').classList.add('done'); }
     });
   }
+
+  // ---- Fit ----
+  // Orb fits the graph to the whole canvas, but the panels float over its
+  // edges; this fits it to the part of the screen they leave free.
+  function freeRect() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const r = { left: 0, top: 0, right: W, bottom: H };
+    const visible = (el) => el && !el.hidden && !document.body.classList.contains('hide-panels') &&
+      getComputedStyle(el).display !== 'none' && !el.classList.contains('collapsed') &&
+      (el.id !== 'details' || el.classList.contains('open'));
+    const tb = $('topbar').getBoundingClientRect(); r.top = Math.max(r.top, tb.bottom);
+    const bar = $('toolbar'); if (getComputedStyle(bar).display !== 'none') r.bottom = Math.min(r.bottom, bar.getBoundingClientRect().top);
+    ['legend', 'insights', 'details'].forEach((id) => {
+      const el = $(id); if (!visible(el)) return;
+      const b = el.getBoundingClientRect();
+      if (b.width > W * 0.6) r.bottom = Math.min(r.bottom, b.top);   // a bottom sheet
+      else if (b.left < W / 2) r.left = Math.max(r.left, b.right);
+      else r.right = Math.min(r.right, b.left);
+    });
+    const PAD = 12;
+    r.left += PAD; r.right -= PAD; r.top += PAD; r.bottom -= PAD;
+    // Panels that leave too little room are ignored rather than squeezing
+    // the graph into a sliver.
+    if (r.right - r.left < W * 0.3) { r.left = PAD; r.right = W - PAD; }
+    if (r.bottom - r.top < H * 0.3) { r.top = PAD; r.bottom = H - PAD; }
+    return r;
+  }
+  function fitView() {
+    const renderer = orb._renderer;
+    const box = orb.data.getBoundingBox();
+    if (!renderer || !box || !isFinite(box.width) || !orb.data.getNodeCount()) { orb.recenter(); return; }
+    const fit = renderer.getFitZoomTransform(orb.data, { anchorX: 'center', anchorY: 'center' });
+    const half = [renderer._width / 2, renderer._height / 2];
+    const a = fit.apply([box.x + half[0], box.y + half[1]]);
+    const b = fit.apply([box.x + box.width + half[0], box.y + box.height + half[1]]);
+    const w = Math.max(1, b[0] - a[0]), h = Math.max(1, b[1] - a[1]);
+    const free = freeRect();
+    const f = Math.min((free.right - free.left) / w, (free.bottom - free.top) / h);
+    const k = Math.max(0.02, Math.min(4, fit.k * f));
+    const scale = k / fit.k;
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const goal = [(free.left + free.right) / 2, (free.top + free.bottom) / 2];
+    const ZoomTransform = fit.constructor;
+    const t = new ZoomTransform(k, goal[0] + scale * (fit.x - mid[0]), goal[1] + scale * (fit.y - mid[1]));
+    // d3-zoom keeps its state on the canvas; setting it there too means the
+    // next pinch or wheel starts from this view, not from the old one.
+    renderer.canvas.__zoom = t;
+    orb.zoomed({ transform: t });
+  }
+  // Fit on load, while the layout spreads out, and when it settles, until the
+  // person moves the view themselves; a reload starts this over.
+  let userMoved = false;
+  ['wheel', 'pointerdown', 'touchstart'].forEach((type) =>
+    $('graph').addEventListener(type, () => { userMoved = true; }, { passive: true }));
+  let lastStepFit = 0;
   orb.events.on(Orb.OrbEventType.SIMULATION_STEP, (e) => {
     $('loader-text').textContent = 'Laying out the graph… ' + Math.round((e.progress || 0) * 100) + '%';
+    const now = Date.now();
+    if (recenterAfterLayout && !userMoved && now - lastStepFit > 500) { lastStepFit = now; fitView(); }
   });
   orb.events.on(Orb.OrbEventType.SIMULATION_END, () => {
-    if (recenterAfterLayout) { recenterAfterLayout = false; orb.recenter(); }
+    if (recenterAfterLayout) { recenterAfterLayout = false; if (!userMoved) fitView(); }
     $('loader').classList.add('done');
+  });
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (!userMoved) fitView(); }, 250);
   });
 
   // ---- Filters ----
@@ -804,7 +866,7 @@ __CGR_APP_HEAD__
   legendBtn.onclick = toggleHideAll;
   $('t-zoom-in').onclick = () => orb.zoomIn();
   $('t-zoom-out').onclick = () => orb.zoomOut();
-  $('t-fit').onclick = () => orb.recenter();
+  $('t-fit').onclick = () => { userMoved = false; fitView(); };
   // Served by `cgr view`, a reload reads the graph again; a Home Screen app
   // has no address bar or pull-to-refresh to do it. A file on disk would only
   // reload itself, so it gets no button.
@@ -816,7 +878,7 @@ __CGR_APP_HEAD__
     positions.clear();
     const type = e.target.value;
     orb.setSettings({ layout: type === 'force' ? { type, options: FORCE } : { type } });
-    orb.render(() => orb.recenter());
+    orb.render(() => fitView());
   };
   function toggleLabels() { state.allLabels = !state.allLabels; $('t-labels').setAttribute('aria-pressed', String(state.allLabels)); restyle(); }
   $('t-labels').onclick = toggleLabels;
@@ -850,7 +912,7 @@ __CGR_APP_HEAD__
     else if (e.key === 'f' || e.key === 'F') toggleHideAll();
     else if (e.key === 't' || e.key === 'T') $('t-theme').click();
     else if ((e.key === 'i' || e.key === 'I') && INSIGHTS) toggleInsights();
-    else if (e.key === '0') orb.recenter();
+    else if (e.key === '0') { userMoved = false; fitView(); }
   });
 
   rebuild(true);
