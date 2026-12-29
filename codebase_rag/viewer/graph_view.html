@@ -571,7 +571,7 @@ __CGR_APP_HEAD__
   // is kept aside and comes back when the neighbourhood is left.
   let wholeGraphPositions = null, laidOutIsolate = null, mapLaidOut = false;
   function rebuild(recenter) {
-    if (recenter) { recenterAfterLayout = true; userMoved = false; }
+    if (recenter) { recenterAfterLayout = true; userMoved = false; layoutDone = false; }
     orb.data.getNodePositions().forEach((p) => { if (p.x != null) positions.set(p.id, { x: p.x, y: p.y }); });
     if (state.isolate && state.isolate !== laidOutIsolate) {
       if (!wholeGraphPositions) wholeGraphPositions = new Map(positions);
@@ -656,16 +656,28 @@ __CGR_APP_HEAD__
   ['wheel', 'pointerdown', 'touchstart'].forEach((type) =>
     $('graph').addEventListener(type, () => { userMoved = true; }, { passive: true }));
   let lastStepFit = 0;
+  // The force layout can creep at 99% for minutes after it has visibly
+  // settled; from then on it counts as done, so the loader clears.
+  let layoutDone = false, frozeLayout = false;
+  function finishLayout() {
+    if (layoutDone) return;
+    layoutDone = true;
+    $('loader').classList.add('done');
+    scheduleNames();
+    if (recenterAfterLayout) { recenterAfterLayout = false; if (!userMoved) fitView(); }
+  }
   orb.events.on(Orb.OrbEventType.SIMULATION_STEP, (e) => {
-    $('loader-text').textContent = 'Laying out the graph… ' + Math.round((e.progress || 0) * 100) + '%';
+    if (state.map) return;
+    const progress = e.progress || 0;
+    if (progress >= 0.99) { finishLayout(); return; }
+    if (!layoutDone) $('loader-text').textContent = 'Laying out the graph… ' + Math.round(progress * 100) + '%';
     const now = Date.now();
-    if (now - lastStepFit > 500) { lastStepFit = now; if ((recenterAfterLayout || state.map) && !userMoved) fitView(); scheduleNames(); }
+    if (now - lastStepFit > 500) { lastStepFit = now; if (recenterAfterLayout && !userMoved) fitView(); scheduleNames(); }
   });
   orb.events.on(Orb.OrbEventType.TRANSFORM, scheduleNames);
   orb.events.on(Orb.OrbEventType.SIMULATION_END, () => {
-    scheduleNames();
-    if (recenterAfterLayout) { recenterAfterLayout = false; if (!userMoved) fitView(); }
-    $('loader').classList.add('done');
+    if (state.map) { fitView(); return; }
+    finishLayout();
   });
   let resizeTimer = null;
   window.addEventListener('resize', () => {
@@ -1144,6 +1156,10 @@ __CGR_APP_HEAD__
   }
   function toggleMap(on) {
     const want = on === undefined ? !state.map : on;
+    // A code-graph layout still running would keep moving nodes after the
+    // map replaces them, so it is stopped where it is first.
+    if (want && !state.map && !layoutDone) { orb.fixNodes(); frozeLayout = true; layoutDone = true; $('loader').classList.add('done'); }
+    if (!want && state.map && frozeLayout) { frozeLayout = false; setTimeout(() => orb.releaseNodes(), 0); }
     state.map = want; state.fromMap = false;
     state.selected = null; state.focus = null; state.isolate = null; state.activeGroup = null;
     syncGroupRows(); $('details').classList.remove('open');
