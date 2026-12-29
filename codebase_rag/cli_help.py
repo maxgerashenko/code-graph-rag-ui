@@ -6,6 +6,7 @@ class CLICommandName(StrEnum):
     INDEX = "index"
     WATCH = "watch"
     EXPORT = "export"
+    VIEW = "view"
     OPTIMIZE = "optimize"
     MCP_SERVER = "mcp-server"
     GRAPH_LOADER = "graph-loader"
@@ -47,7 +48,10 @@ PANEL_HELP = "Help"
 CMD_START = "Open the code assistant for a repository or workspace"
 CMD_INDEX = "Write an offline protobuf index for a repository"
 CMD_WATCH = "Keep a repository's graph in sync while you edit it"
-CMD_EXPORT = "Export the shared graph, or chosen projects, to JSON or an HTML graph view"
+CMD_EXPORT = (
+    "Export the shared graph, or chosen projects, to JSON or an HTML graph view"
+)
+CMD_VIEW = "Serve the HTML graph view locally, reloading the graph on every refresh"
 CMD_OPTIMIZE = "Run a language-focused code optimisation session"
 CMD_MCP_SERVER = "Serve cgr tools over stdio or HTTP"
 CMD_GRAPH_LOADER = "Summarise an exported graph JSON file"
@@ -300,6 +304,12 @@ EXAMPLES_EXPORT = (
     "  cgr export -o my-project.json --project my-project\n\n"
     "  cgr export -o this-repo.json --repo-path .\n\n"
     "  cgr export -o shop.json --workspace shop"
+)
+EXAMPLES_VIEW = (
+    "EXAMPLES\n\n"
+    "  cgr view\n\n"
+    "  cgr view --repo-path .\n\n"
+    "  cgr view --project my-project --port 9000"
 )
 EXAMPLES_OPTIMIZE = "EXAMPLE\n\n  cgr optimize python --repo-path ./my-repo"
 EXAMPLES_MCP_SERVER = (
@@ -571,6 +581,19 @@ HELP_EXPORT_WORKSPACE = "Export only the projects defined in workspace NAME."
 HELP_EXPORT_REPO_PATH = (
     "Export the project this repository was indexed as, alongside any --project."
 )
+HELP_VIEW_PROJECT = (
+    "Show only this project, scoped as cgr export --project scopes it. "
+    "Repeatable; without it the whole shared graph is shown."
+)
+HELP_VIEW_WORKSPACE = "Show only the projects defined in workspace NAME."
+HELP_VIEW_REPO_PATH = (
+    "Show the project this repository was indexed as, alongside any --project."
+)
+HELP_VIEW_PORT = "Port to serve on; 0 picks a free one."
+HELP_VIEW_HOST = (
+    "Address to serve on. The default is reachable from this machine only; "
+    "0.0.0.0 opens it to the network, with no sign-in."
+)
 HELP_OUTPUT_PROTO_DIR = "Write protobuf index files under DIRECTORY."
 HELP_SPLIT_INDEX = "Write separate nodes.bin and relationships.bin files."
 HELP_LANGUAGE_ARG = "Language to optimise, such as python, java, javascript, or cpp."
@@ -747,6 +770,7 @@ CLI_COMMANDS: dict[CLICommandName, str] = {
     CLICommandName.INDEX: CMD_INDEX,
     CLICommandName.WATCH: CMD_WATCH,
     CLICommandName.EXPORT: CMD_EXPORT,
+    CLICommandName.VIEW: CMD_VIEW,
     CLICommandName.GRAPH_LOADER: CMD_GRAPH_LOADER,
     CLICommandName.STATS: CMD_STATS,
     CLICommandName.DEAD_CODE: CMD_DEAD_CODE,

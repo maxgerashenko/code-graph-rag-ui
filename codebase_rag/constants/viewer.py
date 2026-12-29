@@ -60,3 +60,13 @@ VIEWER_SCRIPT_ESCAPES = {
     " ": "\\u2028",
     " ": "\\u2029",
 }
+
+# `cgr view`: the same page, served over HTTP and rebuilt on every load.
+VIEWER_SERVER_DEFAULT_HOST = "127.0.0.1"
+VIEWER_SERVER_DEFAULT_PORT = 8765
+VIEWER_SERVER_LOCALHOST = "localhost"
+VIEWER_SERVER_LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+VIEWER_SERVER_PAGE_PATHS = frozenset({"/", "/index.html"})
+VIEWER_SERVER_CONTENT_TYPE = "text/html; charset=utf-8"
+VIEWER_SERVER_NOT_FOUND = "<p>Not found. The graph view is at /.</p>"
+VIEWER_SERVER_RENDER_FAILED = "Could not read the graph: {error}"
