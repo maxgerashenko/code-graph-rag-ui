@@ -316,6 +316,10 @@ __CGR_APP_HEAD__
     RETURNS: '#fb8500', ACCEPTS: '#94a3b8',
   };
   const STRUCTURAL = /^CONTAINS/;
+  // Third-party libraries are not the project's own code: they start hidden,
+  // come into view around a node that uses them when it is pressed, and are
+  // drawn as grey diamonds so they never pass for project code.
+  const EXTERNAL = new Set(['ExternalPackage', 'ExternalModule']);
   const colorCache = {};
   let cycleAt = 0;
   function nodeColor(label) {
@@ -358,7 +362,7 @@ __CGR_APP_HEAD__
   nodes.forEach((n) => { if ((BASE_SIZE[n.label] || 0) >= 12) labelled.add(n.id); });
 
   const state = {
-    hiddenLabels: new Set(), hiddenEdges: new Set(), focus: null, isolate: null,
+    hiddenLabels: new Set([...EXTERNAL]), hiddenEdges: new Set(), focus: null, isolate: null,
     allLabels: false, selected: null, colorByCommunity: false, activeGroup: null,
   };
   const INSIGHTS = DATA.insights || null;
@@ -437,9 +441,11 @@ __CGR_APP_HEAD__
         const dim = focus && !focus.has(n.id);
         const size = ((BASE_SIZE[n.label] || 3.5) + Math.min(9, Math.sqrt(n.degree) * 0.8)) * NODE_SCALE;
         const lit = !dim && (labelled.has(n.id) || state.selected === n.id || (focus && focus.has(n.id)));
-        const showLabel = !dim && (state.allLabels || named.has(n.id) || (focus && focus.has(n.id)) || state.selected === n.id);
+        const external = EXTERNAL.has(n.label);
+        const showLabel = !dim && (state.allLabels || named.has(n.id) || (external && focus && focus.has(n.id)) || (focus && focus.has(n.id)) || state.selected === n.id);
         return {
           size, color: dim ? faded : c, colorHover: c, colorSelected: c,
+          shape: external ? 'diamond' : 'circle',
           borderColor: lit ? '#ffffff' : hexAlpha(c, 0.55), borderWidth: dim ? 0 : (lit ? 1 : 0.6), borderWidthSelected: 2.5,
           borderColorSelected: '#ffffff', borderColorHover: '#ffffff',
           // Canvas blur is the costliest thing Orb draws, so only nodes worth finding glow.
@@ -531,7 +537,9 @@ __CGR_APP_HEAD__
   const scheduleNames = () => { clearTimeout(nameTimer); nameTimer = setTimeout(renameNodes, 120); };
 
   function visibleData() {
-    const keep = (n) => !state.hiddenLabels.has(n.label) && (!state.isolate || state.isolate.has(n.id));
+    const shown = (n) => !state.hiddenLabels.has(n.label) ||
+      (EXTERNAL.has(n.label) && state.focus && state.focus.has(n.id));
+    const keep = (n) => shown(n) && (!state.isolate || state.isolate.has(n.id));
     const vn = nodes.filter(keep);
     const ids = new Set(vn.map((n) => n.id));
     const ve = edges.filter((e) => !state.hiddenEdges.has(e.type) && ids.has(e.start) && ids.has(e.end));
@@ -673,22 +681,38 @@ __CGR_APP_HEAD__
     const n = byId.get(id);
     if (!n) return;
     showAllPanels();
-    if (state.hiddenLabels.has(n.label)) { state.hiddenLabels.delete(n.label); [...$('node-types').children].forEach((r) => r._sync()); }
+    if (state.hiddenLabels.has(n.label) && !EXTERNAL.has(n.label)) { state.hiddenLabels.delete(n.label); [...$('node-types').children].forEach((r) => r._sync()); }
     // Leaving an isolated group puts the whole graph back, so it is refitted.
     const leftGroup = Boolean(state.isolate && !state.isolate.has(id));
     if (leftGroup) { state.isolate = null; state.activeGroup = null; syncGroupRows(); }
     state.selected = id;
     state.focus = neighbourhood(id, 1);
     if (opts && opts.isolate) state.isolate = state.focus;
+    seedRevealed(id);
     rebuild(Boolean(opts && opts.isolate) || leftGroup);
     showDetails(n);
   }
+  // Libraries a press brings into view start beside the pressed node rather
+  // than wherever the layout would drop a new node.
+  function seedRevealed(id) {
+    const at = orb.data.getNodeById(id), c = at && at.getCenter();
+    if (!c || c.x == null) return;
+    [...state.focus].forEach((fid, i) => {
+      const f = byId.get(fid);
+      if (!f || !EXTERNAL.has(f.label) || !state.hiddenLabels.has(f.label) || orb.data.getNodeById(fid)) return;
+      const a = i * 2.4, r = 30 + (i % 5) * 6;
+      positions.set(fid, { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
+    });
+  }
+  const revealsLibraries = () => Boolean(state.focus) &&
+    [...state.focus].some((fid) => { const f = byId.get(fid); return f && EXTERNAL.has(f.label) && state.hiddenLabels.has(f.label); });
   function clearSelection() {
+    const hadLibraries = revealsLibraries();
     state.selected = null; state.focus = null; state.activeGroup = null;
     syncGroupRows();
     const wasIsolated = Boolean(state.isolate); state.isolate = null;
     $('details').classList.remove('open');
-    if (wasIsolated) rebuild(true); else restyle();
+    if (wasIsolated) rebuild(true); else if (hadLibraries) rebuild(false); else restyle();
   }
 
   function showDetails(n) {
@@ -1022,7 +1046,7 @@ __CGR_APP_HEAD__
   function toggleLabels() { state.allLabels = !state.allLabels; $('t-labels').setAttribute('aria-pressed', String(state.allLabels)); restyle(); }
   $('t-labels').onclick = toggleLabels;
   $('t-reset').onclick = () => {
-    state.hiddenLabels.clear(); state.hiddenEdges.clear();
+    state.hiddenLabels.clear(); EXTERNAL.forEach((l) => state.hiddenLabels.add(l)); state.hiddenEdges.clear();
     [...$('node-types').children, ...$('edge-types').children].forEach((r) => r._sync());
     state.activeGroup = null; syncGroupRows();
     clearSelection(); rebuild(true);
