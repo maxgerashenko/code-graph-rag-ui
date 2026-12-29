@@ -295,6 +295,7 @@ This checks that all required dependencies and services are available.
 
 <!-- SECTION:dependencies -->
 - **loguru**: Python logging made (stupidly) simple
+- **networkx**: Python package for creating and manipulating graphs and networks
 - **mcp**: Model Context Protocol SDK
 - **jsonschema**: An implementation of JSON Schema validation for Python
 - **pydantic-ai-slim**: AI Agent Framework, the Pydantic way, slim package

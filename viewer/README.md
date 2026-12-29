@@ -60,8 +60,10 @@ Open http://localhost:8000.
 
 `./run.sh` reindexes prototypeRAG and then runs `cgr view`, the graph server
 built into `cgr`, on every network interface (port 8010 by default). This
-serves the `cgr export` graph page, not the dashboard above; run the
-dashboard yourself with step 5 when you need its PageRank and overlays.
+serves the `cgr view` page, which has the dashboard's values built in: the
+Communities and Issues panel on the right, PageRank and community in a node's
+details, and the function, community and modularity counts in the header.
+The dashboard above still runs on its own with step 5.
 `SKIP_INDEX=1 ./run.sh` skips the reindex. It is the same as:
 
 ```bash
@@ -76,10 +78,15 @@ On another device on this network: http://192.168.1.191:8010/
 On another device on this network: http://Maxs-MacBook-Pro.local:8010/
 ```
 
+`run.sh` also publishes `http://code-graph.local:8010/` over Bonjour while it
+runs (set `VIEWER_NAME` for another name), so the link does not depend on what
+the Mac is called. It points at the Mac's address when run.sh started, so
+restart run.sh after the Mac joins another network.
+
 On the iPad:
 
-1. Open one of the "another device" URLs in Safari. The `.local` name keeps
-   working when the Mac's IP address changes.
+1. Open http://code-graph.local:8010/ in Safari (or one of the "another
+   device" URLs).
 2. Tap Share, then **Add to Home Screen**, then **Add**.
 3. Open the new Code Graph icon. It runs full screen, without Safari's
    address bar.

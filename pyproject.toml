@@ -40,6 +40,8 @@ keywords = [
 ]
 dependencies = [
     "loguru>=0.7.3",
+    # Call communities (Louvain) on the page `cgr view` serves.
+    "networkx>=3.7",
     # codebase_rag/mcp/server.py registers its handlers through the 2.x
     # Server constructor, which 1.x lacks, and every documented install
     # resolves this range rather than uv.lock (#2519).

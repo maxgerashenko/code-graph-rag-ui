@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from . import constants as cs
+from .graph_insights import add_call_analysis, add_issues
 from .types_defs import GraphData, PropertyValue
 
 _TEMPLATE_PATH = Path(__file__).parent / "viewer" / cs.VIEWER_TEMPLATE
@@ -156,9 +157,17 @@ def render_graph_html(
     title: str | None = None,
     max_nodes: int = cs.VIEWER_MAX_NODES,
     app_head: bool = False,
+    issues: Mapping[str, list[dict[str, object]]] | None = None,
 ) -> str:
     title = title or default_title(graph_data)
     view = build_view_data(graph_data, title, max_nodes)
+    nodes = view[cs.KEY_NODES]
+    edges = view[cs.VIEWER_KEY_EDGES]
+    if isinstance(nodes, list) and isinstance(edges, list):
+        insights = add_call_analysis(nodes, edges)
+        if issues is not None:
+            insights[cs.VIEWER_KEY_ISSUES] = add_issues(nodes, issues)
+        view[cs.VIEWER_KEY_INSIGHTS] = insights
     template = _TEMPLATE_PATH.read_text(encoding=cs.ENCODING_UTF8)
     # The data goes in last: a graph string that happens to spell a
     # placeholder must not be substituted again.
