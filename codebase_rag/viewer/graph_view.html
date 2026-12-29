@@ -994,7 +994,13 @@ __CGR_APP_HEAD__
     'init client server store style styles ui base debug e2e unit integration data db new old tmp action actions ' +
     'integration handler handlers manager provider context constant constants module package file get set make ' +
     'run build the and for with from to of in on by is it this that public private static asset assets image images ' +
-    'icon icons font fonts design question questions readme claude agent agents skill skills sheet layout app').split(' '));
+    'icon icons font fonts design question questions readme claude agent agents skill skills sheet layout app ' +
+    'issue version check feature use auto merge migration demo number status live').split(' '));
+  // Docs, plans and repository tooling describe features rather than being
+  // them, so only code files name and join features.
+  const NOT_CODE = /\.(md|mdx|txt|rst|json|ya?ml|toml|lock|cfg|ini|csv|svg|png|jpe?g)$/i;
+  const NOT_CODE_DIRS = new Set(['docs', 'doc', 'plan', 'plans', 'design', 'questions', 'notes']);
+  const isCodePath = (path) => !NOT_CODE.test(path) && !path.startsWith('.') && !NOT_CODE_DIRS.has(path.split('/')[0]);
   // A few common words for one feature are counted as that feature.
   const ALIASES = { login: 'auth', logout: 'auth', signin: 'auth', signup: 'auth', password: 'auth', oauth: 'auth',
     authentication: 'auth', session: 'auth', setting: 'settings', preference: 'settings', profile: 'settings',
@@ -1002,7 +1008,7 @@ __CGR_APP_HEAD__
   function wordsOf(text) {
     return String(text || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/)
       .map((w) => w.replace(/\d+$/, ''))
-      .map((w) => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+      .map((w) => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : (w.length > 3 && w.endsWith('s') && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w))
       .map((w) => ALIASES[w] || w)
       .filter((w) => w.length > 2 && !GENERIC.has(w) && !/^\d+$/.test(w));
   }
@@ -1012,12 +1018,13 @@ __CGR_APP_HEAD__
     if (CONTAINER_LABELS.has(n.label) || EXTERNAL.has(n.label)) return;
     const path = pathOf(n);
     if (!path) return;
+    if (VIEW_FILE.test(path)) { if (!viewFiles.has(path)) viewFiles.set(path, new Set()); viewFiles.get(path).add(n.id); }
+    if (!isCodePath(path)) return;
     pathById.set(n.id, path);
     new Set(wordsOf(path.replace(/\.[^./]+$/, ''))).forEach((w) => {
       if (!filesByWord.has(w)) filesByWord.set(w, new Set());
       filesByWord.get(w).add(path);
     });
-    if (VIEW_FILE.test(path)) { if (!viewFiles.has(path)) viewFiles.set(path, new Set()); viewFiles.get(path).add(n.id); }
   });
   // Features are the words most files share, so one-off names do not count.
   const featureWords = [...filesByWord].filter(([, f]) => f.size >= MIN_FEATURE_FILES)
@@ -1144,6 +1151,8 @@ __CGR_APP_HEAD__
   if (features.size > 1) {
     document.querySelectorAll('.scope-ui').forEach((el) => { el.hidden = false; });
     $('t-map').hidden = false;
+    // Biggest first, like the map's ring.
+    featureWords.sort((a, b) => features.get(b).size - features.get(a).size);
     featureWords.forEach((w) => {
       const ids = features.get(w);
       const row = listRow(nodeColor('scope:' + w), w, fmt(ids.size), featurePlaces(ids));
