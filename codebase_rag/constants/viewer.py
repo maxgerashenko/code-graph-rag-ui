@@ -112,7 +112,7 @@ VIEWER_SERVER_DEFAULT_PORT = 8765
 # `cgr view` draws whole repositories: a graph of a few thousand functions
 # plus their files and modules runs past the export's 5,000, and a cut graph
 # drops the edges to every node it leaves out.
-VIEWER_SERVER_MAX_NODES = 12000
+VIEWER_SERVER_MAX_NODES = 25000
 VIEWER_SERVER_LOCALHOST = "localhost"
 VIEWER_SERVER_LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 VIEWER_SERVER_PAGE_PATHS = frozenset({"/", "/index.html"})
