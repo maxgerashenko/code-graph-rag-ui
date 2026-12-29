@@ -207,6 +207,16 @@ cgr view [OPTIONS]
 | `--host` | Address to serve on. The default is reachable from this machine only; 0.0.0.0 opens it to the network, with no sign-in. [default: 127.0.0.1] |
 <!-- /SECTION:cli_options_view -->
 
+The served page adds what the `viewer/` dashboard used to show: a
+Communities and Issues panel on the right (functions grouped by who calls
+whom, with the folder most of each group lives in, and the dead code and
+duplicates `cgr dead-code` and `cgr duplicates` report with their defaults),
+PageRank, community and issue badges in a node's details, and function,
+community and modularity counts in the header. Click a community or a
+duplicate group to show it on its own, and "colour graph" to colour nodes by
+community. A page written by `cgr export -o graph.html` has the communities
+and PageRank too, but no issue list.
+
 `--project`, `--repo-path` and `--workspace` scope the page as they scope
 `cgr export`, and an unindexed name is refused before the server starts. The
 server listens on `127.0.0.1` only unless `--host` says otherwise; there is

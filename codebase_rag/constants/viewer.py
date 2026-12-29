@@ -64,6 +64,33 @@ VIEWER_KEY_SHOWN_NODES = "shown_nodes"
 VIEWER_KEY_PROJECTS = "projects"
 VIEWER_PROJECT_LABEL = "Project"
 
+# The dashboard values: PageRank and call communities over CALLS between
+# functions and methods, and the dead-code and duplicate lists.
+VIEWER_FUNCTION_LABELS = frozenset({"Function", "Method"})
+VIEWER_CALLS = "CALLS"
+VIEWER_PAGERANK_DAMPING = 0.85
+VIEWER_PAGERANK_MAX_ITERATIONS = 100
+VIEWER_PAGERANK_TOLERANCE = 1e-8
+# Fixed, so the same graph always gets the same communities and colours.
+VIEWER_COMMUNITY_SEED = 42
+VIEWER_ROOT_FOLDER = "."
+VIEWER_KEY_PAGERANK = "pr"
+VIEWER_KEY_COMMUNITY = "cm"
+VIEWER_KEY_DEAD = "dead"
+VIEWER_KEY_DUPLICATE = "dup"
+VIEWER_KEY_DUPLICATES = "duplicates"
+VIEWER_KEY_MEMBERS = "members"
+VIEWER_KEY_SIZE = "size"
+VIEWER_KEY_FOLDER = "folder"
+VIEWER_KEY_FOLDER_SHARE = "folder_pct"
+VIEWER_KEY_FUNCTIONS = "functions"
+VIEWER_KEY_CALL_EDGES = "call_edges"
+VIEWER_KEY_MODULARITY = "modularity"
+VIEWER_KEY_COMMUNITIES = "communities"
+VIEWER_KEY_INSIGHTS = "insights"
+VIEWER_KEY_ISSUES = "issues"
+VIEWER_ISSUES_FAILED = "Graph view: issue scan of {project} failed: {error}"
+
 # JSON inside a <script> element ends at the first "</script"; escaping these
 # characters keeps any string in the graph (a docstring, a file name) from
 # closing the element or opening a comment. U+2028/U+2029 are line breaks to

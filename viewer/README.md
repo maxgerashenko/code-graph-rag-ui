@@ -60,8 +60,10 @@ Open http://localhost:8000.
 
 `./run.sh` reindexes prototypeRAG and then runs `cgr view`, the graph server
 built into `cgr`, on every network interface (port 8010 by default). This
-serves the `cgr export` graph page, not the dashboard above; run the
-dashboard yourself with step 5 when you need its PageRank and overlays.
+serves the `cgr view` page, which has the dashboard's values built in: the
+Communities and Issues panel on the right, PageRank and community in a node's
+details, and the function, community and modularity counts in the header.
+The dashboard above still runs on its own with step 5.
 `SKIP_INDEX=1 ./run.sh` skips the reindex. It is the same as:
 
 ```bash

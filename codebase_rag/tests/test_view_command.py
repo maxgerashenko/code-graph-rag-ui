@@ -229,9 +229,16 @@ def ingestor() -> Generator[MagicMock, None, None]:
     graph = MagicMock()
     graph.list_projects.return_value = ["alpha", "beta"]
     graph.export_graph_to_dict.return_value = _graph("alpha")
-    with patch("codebase_rag.cli.connect_memgraph") as connect:
+    with (
+        patch("codebase_rag.cli.connect_memgraph") as connect,
+        patch(
+            "codebase_rag.graph_insights.collect_issues",
+            return_value={"dead": [], "duplicates": []},
+        ) as issues,
+    ):
         connect.return_value.__enter__ = MagicMock(return_value=graph)
         connect.return_value.__exit__ = MagicMock(return_value=False)
+        graph.collect_issues = issues
         yield graph
 
 
@@ -306,6 +313,14 @@ class TestViewCommand:
         assert result.exit_code == 0, result.output
         _renderer(server)()
         ingestor.export_graph_to_dict.assert_called_with(["alpha"])
+        ingestor.collect_issues.assert_called_with(ingestor, ["alpha"])
+
+    def test_the_whole_graph_scans_every_indexed_project_for_issues(
+        self, ingestor: MagicMock, server: MagicMock
+    ) -> None:
+        assert _run([]).exit_code == 0
+        _renderer(server)()
+        ingestor.collect_issues.assert_called_with(ingestor, ["alpha", "beta"])
 
     def test_an_unindexed_project_fails_before_serving(
         self, ingestor: MagicMock, server: MagicMock

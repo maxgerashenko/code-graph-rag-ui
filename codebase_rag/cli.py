@@ -1969,6 +1969,7 @@ def view(
         cs.VIEWER_SERVER_DEFAULT_HOST, "--host", help=ch.HELP_VIEW_HOST
     ),
 ) -> None:
+    from .graph_insights import collect_issues
     from .graph_server import create_server, lan_urls, server_url
     from .graph_view import render_graph_html
 
@@ -1990,9 +1991,9 @@ def view(
         # A fresh read per page load, so a refresh shows what the latest
         # index or watch wrote.
         with connect_memgraph(batch_size=1) as ingestor:
-            return render_graph_html(
-                ingestor.export_graph_to_dict(requested), app_head=True
-            )
+            graph = ingestor.export_graph_to_dict(requested)
+            issues = collect_issues(ingestor, requested or ingestor.list_projects())
+        return render_graph_html(graph, app_head=True, issues=issues)
 
     try:
         server = create_server(host, port, render)

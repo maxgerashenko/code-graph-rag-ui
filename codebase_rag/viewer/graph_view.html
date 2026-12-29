@@ -116,6 +116,21 @@ __CGR_APP_HEAD__
   .more { color: var(--text-3); font-size: 11.5px; padding: 2px 0 0; }
 
   /* Bottom toolbar */
+  /* Right: call communities and issues, under the details when a node is open. */
+  #insights { position: fixed; top: calc(76px + var(--sa-t)); right: calc(14px + var(--sa-r)); bottom: calc(14px + var(--sa-b)); width: 300px; display: flex; flex-direction: column; overflow: hidden; z-index: 3; transition: transform .25s ease; }
+  #insights.collapsed { transform: translateX(calc(100% + 20px)); }
+  body.hide-panels #insights { display: none; }
+  #insights .grow-2 { flex: 2 1 0; min-height: 0; display: flex; flex-direction: column; }
+  #insights .grow-1 { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  #insights .list { overflow-y: auto; min-height: 0; }
+  .nb .meta { margin-left: auto; color: var(--text-3); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .nb.active { background: var(--chip); }
+  #d-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  #d-metrics:empty { display: none; }
+  .metric { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); background: var(--bg-2); }
+  .metric b { color: var(--text); font-variant-numeric: tabular-nums; }
+  button.metric { cursor: pointer; }
+  .badge.issue { color: #fff; }
   #toolbar { position: fixed; bottom: calc(14px + var(--sa-b)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; z-index: 5; align-items: center; }
   #toolbar button, #toolbar select { height: 34px; min-width: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text); font-weight: 600; font-size: 12px; }
   #toolbar button:hover, #toolbar select:hover { background: var(--chip); }
@@ -150,12 +165,15 @@ __CGR_APP_HEAD__
     #details { left: calc(14px + var(--sa-l)); width: auto; top: auto; bottom: calc(76px + var(--sa-b)); height: min(44dvh, 480px); z-index: 6;
       transform: translateY(calc(100% + 96px + var(--sa-b))); }
     #details.open { transform: none; }
+    #insights { left: calc(14px + var(--sa-l)); width: auto; top: auto; bottom: calc(76px + var(--sa-b)); height: min(44dvh, 480px); z-index: 5; }
+    #insights.collapsed { transform: translateY(calc(100% + 96px + var(--sa-b))); }
+    #t-png { display: none; }
   }
   /* Fingers, not a mouse: no keyboard hints, controls of at least 44pt, and
      the filters stop above the taller toolbar. */
   @media (pointer: coarse) {
     #search-box kbd { display: none; }
-    #legend { bottom: calc(76px + var(--sa-b)); }
+    #legend, #insights { bottom: calc(76px + var(--sa-b)); }
     #toolbar button, #toolbar select { height: 44px; min-width: 44px; }
     #details .close { width: 40px; height: 40px; }
     .btn { min-height: 40px; }
@@ -204,6 +222,7 @@ __CGR_APP_HEAD__
     <div id="d-qn" class="mono"></div>
     <div id="d-loc" class="mono"></div>
     <div id="d-doc"></div>
+    <div id="d-metrics"></div>
     <div class="actions">
       <button class="btn primary" id="d-focus" type="button">Show neighbourhood</button>
       <button class="btn" id="d-copy" type="button">Copy name</button>
@@ -212,11 +231,25 @@ __CGR_APP_HEAD__
   <div class="scroll section" id="d-rels"></div>
 </aside>
 
+<aside id="insights" class="glass collapsed" aria-label="Communities and issues" hidden>
+  <div class="section grow-2">
+    <h2>Communities <span class="h2-actions"><button id="color-community" type="button" aria-pressed="false">colour graph</button></span></h2>
+    <div id="i-communities" class="list"></div>
+  </div>
+  <div class="divider"></div>
+  <div class="section grow-1">
+    <h2>Issues</h2>
+    <div id="i-issues" class="list"></div>
+  </div>
+</aside>
+
 <div id="banner" class="glass"></div>
 
 <div id="toolbar" class="glass" role="toolbar" aria-label="View controls">
   <button id="t-legend" type="button" title="Filters (F)" aria-pressed="true">☰ Filters</button>
   <span class="sep"></span>
+  <button id="t-insights" type="button" title="Communities and issues (I)" aria-pressed="false" hidden>◎ Insights</button>
+  <span class="sep" id="t-insights-sep" hidden></span>
   <button id="t-zoom-in" type="button" title="Zoom in">＋</button>
   <button id="t-zoom-out" type="button" title="Zoom out">－</button>
   <button id="t-fit" type="button" title="Fit to screen (0)">⤢ Fit</button>
@@ -293,7 +326,8 @@ __CGR_APP_HEAD__
 
   // ---- Data ----
   const nodes = DATA.nodes.map((n) => ({ id: n.id, label: n.label, name: n.name || n.qn || String(n.id), qn: n.qn || '',
-    path: n.path || '', start: n.start, end: n.end, doc: n.doc || '', degree: 0 }));
+    path: n.path || '', start: n.start, end: n.end, doc: n.doc || '', degree: 0,
+    pr: n.pr, cm: n.cm, dead: Boolean(n.dead), dup: n.dup }));
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges = [];
   DATA.edges.forEach((e, i) => {
@@ -315,8 +349,13 @@ __CGR_APP_HEAD__
 
   const state = {
     hiddenLabels: new Set(), hiddenEdges: new Set(), focus: null, isolate: null,
-    allLabels: false, selected: null,
+    allLabels: false, selected: null, colorByCommunity: false, activeGroup: null,
   };
+  const INSIGHTS = DATA.insights || null;
+  const COMMUNITY_COLORS = ['#7c5cff', '#22d3ee', '#f15bb5', '#fee440', '#06d6a0', '#fb923c', '#4cc9f0', '#ef476f',
+    '#a3e635', '#9b5de5', '#00f5d4', '#ffd166', '#ff6b6b', '#4895ef', '#f9a8d4', '#2dd4bf'];
+  const communityColor = (cm) => COMMUNITY_COLORS[cm % COMMUNITY_COLORS.length];
+  const ISSUE_COLORS = { dead: '#ef476f', dup: '#fb923c' };
 
   // ---- Header ----
   $('title').textContent = DATA.title;
@@ -325,7 +364,9 @@ __CGR_APP_HEAD__
   $('subtitle').textContent = meta.exported_at ? 'exported ' + String(meta.exported_at).slice(0, 16).replace('T', ' ') + ' UTC' : 'code graph';
   const fmt = (x) => Number(x).toLocaleString();
   $('stats').innerHTML = '';
-  [[nodes.length, 'nodes'], [edges.length, 'edges'], [nodeTypeCounts.length, 'types']].forEach(([v, k]) => {
+  const chips = [[nodes.length, 'nodes'], [edges.length, 'edges'], [nodeTypeCounts.length, 'types']];
+  if (INSIGHTS) chips.push([INSIGHTS.functions, 'functions'], [INSIGHTS.communities.length, 'communities'], [INSIGHTS.modularity, 'modularity']);
+  chips.forEach(([v, k]) => {
     const el = document.createElement('div'); el.className = 'stat';
     const b = document.createElement('b'); b.textContent = fmt(v);
     const s = document.createElement('span'); s.textContent = k;
@@ -378,7 +419,8 @@ __CGR_APP_HEAD__
     return {
       getNodeStyle(node) {
         const n = node.getData();
-        const c = nodeColor(n.label);
+        const byCommunity = state.colorByCommunity;
+        const c = byCommunity ? (n.cm != null ? communityColor(n.cm) : faded) : nodeColor(n.label);
         const dim = focus && !focus.has(n.id);
         const size = (BASE_SIZE[n.label] || 3.5) + Math.min(9, Math.sqrt(n.degree) * 0.8);
         const lit = !dim && (labelled.has(n.id) || state.selected === n.id || (focus && focus.has(n.id)));
@@ -499,15 +541,18 @@ __CGR_APP_HEAD__
     if (!n) return;
     showAllPanels();
     if (state.hiddenLabels.has(n.label)) { state.hiddenLabels.delete(n.label); [...$('node-types').children].forEach((r) => r._sync()); }
-    if (state.isolate && !state.isolate.has(id)) state.isolate = null;
+    // Leaving an isolated group puts the whole graph back, so it is refitted.
+    const leftGroup = Boolean(state.isolate && !state.isolate.has(id));
+    if (leftGroup) { state.isolate = null; state.activeGroup = null; if (INSIGHTS) syncGroupRows(); }
     state.selected = id;
     state.focus = neighbourhood(id, 1);
     if (opts && opts.isolate) state.isolate = state.focus;
-    rebuild(Boolean(opts && opts.isolate));
+    rebuild(Boolean(opts && opts.isolate) || leftGroup);
     showDetails(n);
   }
   function clearSelection() {
-    state.selected = null; state.focus = null;
+    state.selected = null; state.focus = null; state.activeGroup = null;
+    if (INSIGHTS) syncGroupRows();
     const wasIsolated = Boolean(state.isolate); state.isolate = null;
     $('details').classList.remove('open');
     if (wasIsolated) rebuild(true); else restyle();
@@ -521,6 +566,7 @@ __CGR_APP_HEAD__
     const loc = n.path ? n.path + (n.start != null ? ':' + n.start + (n.end != null && n.end !== n.start ? '–' + n.end : '') : '') : '';
     $('d-loc').textContent = loc;
     $('d-doc').textContent = n.doc; $('d-doc').style.display = n.doc ? '' : 'none';
+    showMetrics(n);
     const groups = new Map();
     adjacency.get(n.id).forEach((e) => {
       const out = e.start === n.id;
@@ -551,6 +597,8 @@ __CGR_APP_HEAD__
       rels.append(box);
     });
     $('details').classList.add('open');
+    // One sheet at a time on a narrow screen: the details replace the insights.
+    if (INSIGHTS && window.matchMedia('(max-width: 900px)').matches) toggleInsights(false);
   }
   $('d-close').onclick = clearSelection;
   $('d-focus').onclick = () => { if (state.selected != null) select(state.selected, { isolate: true }); };
@@ -624,6 +672,118 @@ __CGR_APP_HEAD__
     else if (e.key === 'Escape') { e.target.value = ''; $('results').classList.remove('open'); e.target.blur(); }
   });
 
+  // ---- Insights: PageRank, call communities, issues ----
+  const rankOf = new Map();
+  nodes.filter((n) => n.pr != null).sort((a, b) => b.pr - a.pr).forEach((n, i) => rankOf.set(n.id, i + 1));
+  function metric(text, strong, onclick) {
+    const el = document.createElement(onclick ? 'button' : 'span'); el.className = 'metric';
+    if (onclick) { el.type = 'button'; el.onclick = onclick; }
+    el.append(document.createTextNode(text + ' '));
+    const b = document.createElement('b'); b.textContent = strong; el.append(b);
+    return el;
+  }
+  function issueBadge(text, color) {
+    const el = document.createElement('span'); el.className = 'badge issue'; el.style.setProperty('--c', color); el.textContent = text;
+    return el;
+  }
+  function showMetrics(n) {
+    const box = $('d-metrics'); box.innerHTML = '';
+    if (n.pr != null) box.append(metric('PageRank', n.pr.toFixed(4) + ' · #' + fmt(rankOf.get(n.id)) + ' of ' + fmt(rankOf.size)));
+    if (n.cm != null) box.append(metric('community', String(n.cm), () => showGroup('cm:' + n.cm, communityMembers(n.cm))));
+    if (n.dead) box.append(issueBadge('dead code', ISSUE_COLORS.dead));
+    if (n.dup != null) {
+      const group = INSIGHTS.issues.duplicates[n.dup];
+      box.append(issueBadge('duplicate #' + n.dup, ISSUE_COLORS.dup));
+      if (group) box.append(metric('copies', String(group.members.length), () => showGroup('dup:' + n.dup, new Set(group.members))));
+    }
+  }
+  const communityMembers = (cm) => new Set(nodes.filter((n) => n.cm === cm).map((n) => n.id));
+  // A community or duplicate group is shown on its own, laid out afresh;
+  // clicking it again, Reset or Esc brings the whole graph back.
+  function showGroup(key, ids) {
+    if (state.activeGroup === key) { state.activeGroup = null; syncGroupRows(); clearSelection(); rebuild(true); return; }
+    showAllPanels();
+    state.activeGroup = key; state.selected = null;
+    ids.forEach((id) => { const n = byId.get(id); if (n && state.hiddenLabels.has(n.label)) state.hiddenLabels.delete(n.label); });
+    [...$('node-types').children].forEach((r) => r._sync());
+    state.isolate = ids; state.focus = ids;
+    $('details').classList.remove('open');
+    syncGroupRows();
+    rebuild(true);
+  }
+  function syncGroupRows() {
+    document.querySelectorAll('#insights .nb[data-group]').forEach((r) => r.classList.toggle('active', r.dataset.group === state.activeGroup));
+  }
+  function listRow(color, name, meta, title) {
+    const row = document.createElement('div'); row.className = 'nb'; row.style.setProperty('--c', color); row.title = title || name;
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const nm = document.createElement('span'); nm.className = 'n'; nm.textContent = name;
+    row.append(dot, nm);
+    if (meta) { const m = document.createElement('span'); m.className = 'meta'; m.textContent = meta; row.append(m); }
+    return row;
+  }
+  function setColorByCommunity(on) {
+    state.colorByCommunity = on;
+    $('color-community').setAttribute('aria-pressed', String(on));
+    $('color-community').textContent = on ? 'colour by type' : 'colour graph';
+    restyle();
+  }
+  function toggleInsights(open) {
+    const panel = $('insights');
+    const show = open === undefined ? panel.classList.contains('collapsed') : open;
+    panel.classList.toggle('collapsed', !show);
+    $('t-insights').setAttribute('aria-pressed', String(show));
+    if (show && window.matchMedia('(max-width: 900px)').matches) $('details').classList.remove('open');
+  }
+  if (INSIGHTS) {
+    $('insights').hidden = false; $('t-insights').hidden = false; $('t-insights-sep').hidden = false;
+    $('t-insights').onclick = () => toggleInsights();
+    $('color-community').onclick = () => setColorByCommunity(!state.colorByCommunity);
+    const comms = $('i-communities');
+    if (!INSIGHTS.communities.length) {
+      const p = document.createElement('div'); p.className = 'empty'; p.textContent = 'No functions call each other here.'; comms.append(p);
+    }
+    const SHOWN_COMMUNITIES = 40;
+    INSIGHTS.communities.slice(0, SHOWN_COMMUNITIES).forEach((c) => {
+      const row = listRow(communityColor(c.id), 'community ' + c.id + ' · ' + fmt(c.size) + ' fns', c.folder + ' ' + c.folder_pct + '%',
+        c.folder_pct + '% of its functions are in ' + c.folder);
+      row.dataset.group = 'cm:' + c.id;
+      row.onclick = () => { if (!state.colorByCommunity) setColorByCommunity(true); showGroup('cm:' + c.id, communityMembers(c.id)); };
+      comms.append(row);
+    });
+    if (INSIGHTS.communities.length > SHOWN_COMMUNITIES) {
+      const more = document.createElement('div'); more.className = 'more'; more.textContent = '+ ' + (INSIGHTS.communities.length - SHOWN_COMMUNITIES) + ' smaller'; comms.append(more);
+    }
+    const iss = $('i-issues');
+    const issues = INSIGHTS.issues;
+    if (!issues) {
+      const p = document.createElement('div'); p.className = 'empty'; p.textContent = 'Served by cgr view, this lists dead code and duplicates.'; iss.append(p);
+    } else if (!issues.dead.length && !issues.duplicates.length) {
+      const p = document.createElement('div'); p.className = 'empty'; p.textContent = 'No dead code or duplicates found.'; iss.append(p);
+    } else {
+      const LIMIT = 100;
+      issues.dead.slice(0, LIMIT).forEach((id) => {
+        const n = byId.get(id); if (!n) return;
+        const row = listRow(ISSUE_COLORS.dead, n.name, 'dead', (n.qn || n.name) + ' — nothing reaches it');
+        row.onclick = () => select(id);
+        iss.append(row);
+      });
+      issues.duplicates.slice(0, LIMIT).forEach((g, i) => {
+        const first = byId.get(g.members[0]);
+        const row = listRow(ISSUE_COLORS.dup, (first ? first.name : 'group') + ' ×' + g.members.length, g.k + ' dup',
+          g.members.map((id) => (byId.get(id) || {}).qn || id).join('\n'));
+        row.dataset.group = 'dup:' + i;
+        row.onclick = () => showGroup('dup:' + i, new Set(g.members));
+        iss.append(row);
+      });
+      const hidden = Math.max(0, issues.dead.length - LIMIT) + Math.max(0, issues.duplicates.length - LIMIT);
+      if (hidden) { const more = document.createElement('div'); more.className = 'more'; more.textContent = '+ ' + fmt(hidden) + ' more'; iss.append(more); }
+    }
+    // Open beside the graph on a wide screen; a phone or tablet in portrait
+    // opens it from the toolbar, as a sheet.
+    toggleInsights(!window.matchMedia('(max-width: 900px)').matches);
+  }
+
   // ---- Toolbar ----
   const legendBtn = $('t-legend');
   function toggleHideAll() {
@@ -658,6 +818,7 @@ __CGR_APP_HEAD__
   $('t-reset').onclick = () => {
     state.hiddenLabels.clear(); state.hiddenEdges.clear();
     [...$('node-types').children, ...$('edge-types').children].forEach((r) => r._sync());
+    state.activeGroup = null; if (INSIGHTS) syncGroupRows();
     clearSelection(); rebuild(true);
   };
   const THEME_KEY = 'cgr-graph-theme';
@@ -683,6 +844,7 @@ __CGR_APP_HEAD__
     else if (e.key === 'l' || e.key === 'L') toggleLabels();
     else if (e.key === 'f' || e.key === 'F') toggleHideAll();
     else if (e.key === 't' || e.key === 'T') $('t-theme').click();
+    else if ((e.key === 'i' || e.key === 'I') && INSIGHTS) toggleInsights();
     else if (e.key === '0') orb.recenter();
   });
 
