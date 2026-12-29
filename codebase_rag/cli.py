@@ -1969,7 +1969,7 @@ def view(
         cs.VIEWER_SERVER_DEFAULT_HOST, "--host", help=ch.HELP_VIEW_HOST
     ),
 ) -> None:
-    from .graph_server import create_server, server_url
+    from .graph_server import create_server, lan_urls, server_url
     from .graph_view import render_graph_html
 
     requested = _requested_projects(
@@ -1990,7 +1990,9 @@ def view(
         # A fresh read per page load, so a refresh shows what the latest
         # index or watch wrote.
         with connect_memgraph(batch_size=1) as ingestor:
-            return render_graph_html(ingestor.export_graph_to_dict(requested))
+            return render_graph_html(
+                ingestor.export_graph_to_dict(requested), app_head=True
+            )
 
     try:
         server = create_server(host, port, render)
@@ -2012,6 +2014,10 @@ def view(
     app_context.console.print(
         style(cs.CLI_MSG_VIEW_SERVING.format(url=server_url(server)), cs.Color.GREEN)
     )
+    for url in lan_urls(server):
+        app_context.console.print(
+            style(cs.CLI_MSG_VIEW_LAN.format(url=url), cs.Color.GREEN)
+        )
     _info(dim(cs.CLI_MSG_VIEW_STOP))
     with server:
         try:

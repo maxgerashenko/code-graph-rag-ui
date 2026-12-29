@@ -7,6 +7,7 @@ graph per request, so a browser refresh is enough.
 
 from __future__ import annotations
 
+import json
 import threading
 import urllib.error
 import urllib.request
@@ -26,7 +27,12 @@ from codebase_rag import cli
 from codebase_rag import constants as cs
 from codebase_rag.cli import app
 from codebase_rag.config import settings
-from codebase_rag.graph_server import PageRenderer, create_server, server_url
+from codebase_rag.graph_server import (
+    PageRenderer,
+    create_server,
+    lan_urls,
+    server_url,
+)
 from codebase_rag.types_defs import GraphData, GraphMetadata
 
 
@@ -66,6 +72,13 @@ def _get(server: HTTPServer, path: str = "/") -> tuple[int, dict[str, str], str]
             )
     except urllib.error.HTTPError as error:
         return error.code, dict(error.headers), error.read().decode(cs.ENCODING_UTF8)
+
+
+def _raw_get(server: HTTPServer, path: str) -> tuple[int, dict[str, str], bytes]:
+    url = server_url(server).rstrip("/") + path
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(url, timeout=5) as response:
+        return response.status, dict(response.headers), response.read()
 
 
 class TestServer:
@@ -121,8 +134,28 @@ class TestServer:
         assert (status, body) == (200, "<p>ok</p>")
 
 
+class TestHomeScreenAssets:
+    @pytest.mark.parametrize("path", sorted(cs.VIEWER_SERVER_ASSETS))
+    def test_each_asset_is_served_with_its_type_and_without_a_graph_read(
+        self, path: str
+    ) -> None:
+        render = MagicMock(return_value="<p>page</p>")
+        with _serving(render) as server:
+            status, headers, _ = _raw_get(server, path)
+        assert status == 200
+        assert headers["Content-Type"] == cs.VIEWER_SERVER_ASSETS[path][1]
+        render.assert_not_called()
+
+    def test_the_manifest_names_icons_the_server_has(self) -> None:
+        with _serving(lambda: "") as server:
+            _, _, body = _get(server, "/manifest.webmanifest")
+        icons = json.loads(body)["icons"]
+        assert icons
+        assert {"/" + icon["src"] for icon in icons} <= set(cs.VIEWER_SERVER_ASSETS)
+
+
 class TestServerUrl:
-    @pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+    @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "0.0.0.0"])
     def test_loopback_is_shown_as_localhost(self, host: str) -> None:
         server = create_server(host, 0, lambda: "")
         try:
@@ -130,6 +163,54 @@ class TestServerUrl:
             assert server_url(server) == f"http://localhost:{port}/"
         finally:
             server.server_close()
+
+
+class TestLanUrls:
+    def test_a_loopback_server_has_none(self) -> None:
+        server = create_server("127.0.0.1", 0, lambda: "")
+        try:
+            assert lan_urls(server) == []
+        finally:
+            server.server_close()
+
+    def test_every_interface_gives_the_lan_address_and_local_name(self) -> None:
+        server = create_server("0.0.0.0", 0, lambda: "")
+        port = server.server_address[1]
+        try:
+            with (
+                patch("codebase_rag.graph_server.socket.socket") as sock,
+                patch(
+                    "codebase_rag.graph_server.socket.gethostname",
+                    return_value="Maxs-MacBook-Pro.lan",
+                ),
+            ):
+                probe = sock.return_value.__enter__.return_value
+                probe.getsockname.return_value = ("192.168.1.191", 50000)
+                urls = lan_urls(server)
+        finally:
+            server.server_close()
+        assert urls == [
+            f"http://192.168.1.191:{port}/",
+            f"http://Maxs-MacBook-Pro.local:{port}/",
+        ]
+
+    def test_no_route_still_gives_the_local_name(self) -> None:
+        server = create_server("0.0.0.0", 0, lambda: "")
+        try:
+            with (
+                patch(
+                    "codebase_rag.graph_server.socket.socket",
+                    side_effect=OSError("unreachable"),
+                ),
+                patch(
+                    "codebase_rag.graph_server.socket.gethostname",
+                    return_value="mac",
+                ),
+            ):
+                urls = lan_urls(server)
+        finally:
+            server.server_close()
+        assert urls == [f"http://mac.local:{server.server_address[1]}/"]
 
 
 # --- the CLI command -------------------------------------------------------
@@ -167,6 +248,7 @@ def server() -> Generator[MagicMock, None, None]:
             "codebase_rag.graph_server.server_url",
             return_value="http://localhost:8765/",
         ),
+        patch("codebase_rag.graph_server.lan_urls", return_value=[]),
     ):
         fake.create = create
         yield fake
@@ -213,6 +295,8 @@ class TestViewCommand:
         assert ingestor.export_graph_to_dict.call_count == 2
         assert "<title>before" in first
         assert "<title>after" in second
+        # The served page is the one an iPad can add to its Home Screen.
+        assert cs.VIEWER_APP_HEAD in second
 
     def test_repo_path_scopes_the_view_to_its_project(
         self, ingestor: MagicMock, server: MagicMock, tmp_path: Path
@@ -252,6 +336,19 @@ class TestViewCommand:
         result = _run(["--host", "0.0.0.0"])
         assert result.exit_code == 0, result.output
         assert "Warning: --host 0.0.0.0" in result.output
+
+    def test_a_network_host_prints_where_other_devices_open_it(
+        self, ingestor: MagicMock, server: MagicMock
+    ) -> None:
+        with patch(
+            "codebase_rag.graph_server.lan_urls",
+            return_value=["http://192.168.1.191:8765/"],
+        ):
+            result = _run(["--host", "0.0.0.0"])
+        assert result.exit_code == 0, result.output
+        assert "On another device on this network: http://192.168.1.191:8765/" in (
+            result.output
+        )
 
     def test_ctrl_c_stops_cleanly(self, ingestor: MagicMock, server: MagicMock) -> None:
         server.serve_forever.side_effect = KeyboardInterrupt

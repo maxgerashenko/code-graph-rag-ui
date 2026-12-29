@@ -213,6 +213,18 @@ server listens on `127.0.0.1` only unless `--host` says otherwise; there is
 no sign-in, so `--host 0.0.0.0` shows the graph to anyone on the network.
 Press Ctrl+C to stop it.
 
+To open the graph on an iPad, serve it on the network and add it to the Home
+Screen:
+
+```bash
+cgr view --repo-path . --host 0.0.0.0
+```
+
+With `--host 0.0.0.0` the command also prints the address other devices use,
+by IP and by the machine's `.local` name. Open one in Safari on the iPad, tap
+Share, then **Add to Home Screen**. The icon opens the graph full screen, laid
+out for touch.
+
 ### `cgr optimize`
 
 AI-powered codebase optimisation.

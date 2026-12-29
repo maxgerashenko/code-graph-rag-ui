@@ -93,6 +93,7 @@ CLI_ERR_EXPORT_EMPTY_SCOPE = (
 )
 # `cgr view`.
 CLI_MSG_VIEW_SERVING = "Graph view at {url} (refresh the page to reload the graph)"
+CLI_MSG_VIEW_LAN = "On another device on this network: {url}"
 CLI_MSG_VIEW_STOP = "Press Ctrl+C to stop."
 CLI_MSG_VIEW_STOPPED = "\nGraph view stopped."
 CLI_WARN_VIEW_EXPOSED = (

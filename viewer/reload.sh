@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pull latest main, stop any viewer already on the target port, and
-# re-run/re-serve the viewer (run.sh does the indexing, export and serving).
+# re-run/re-serve the viewer (run.sh does the indexing, then serves with `cgr view`).
 # Usage: ./reload.sh [port]   (default port 8010)
 set -euo pipefail
 

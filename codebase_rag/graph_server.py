@@ -8,9 +8,11 @@ the latest `cgr start` or `cgr watch` wrote, with no file to re-export.
 from __future__ import annotations
 
 import html
+import socket
 from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from loguru import logger
@@ -18,6 +20,8 @@ from loguru import logger
 from . import constants as cs
 
 PageRenderer = Callable[[], str]
+
+_ASSET_DIR = Path(__file__).parent / "viewer"
 
 
 def make_handler(render: PageRenderer) -> type[BaseHTTPRequestHandler]:
@@ -29,7 +33,13 @@ def make_handler(render: PageRenderer) -> type[BaseHTTPRequestHandler]:
             self._respond(send_body=False)
 
         def _respond(self, send_body: bool) -> None:
-            if urlsplit(self.path).path not in cs.VIEWER_SERVER_PAGE_PATHS:
+            path = urlsplit(self.path).path
+            if asset := cs.VIEWER_SERVER_ASSETS.get(path):
+                name, content_type = asset
+                body = (_ASSET_DIR / name).read_bytes()
+                self._send_bytes(HTTPStatus.OK, body, content_type, send_body)
+                return
+            if path not in cs.VIEWER_SERVER_PAGE_PATHS:
                 self._send(HTTPStatus.NOT_FOUND, cs.VIEWER_SERVER_NOT_FOUND, send_body)
                 return
             try:
@@ -49,11 +59,18 @@ def make_handler(render: PageRenderer) -> type[BaseHTTPRequestHandler]:
             self._send(HTTPStatus.OK, page, send_body)
 
         def _send(self, status: HTTPStatus, page: str, send_body: bool) -> None:
-            body = page.encode(cs.ENCODING_UTF8)
-            self.send_response(status)
-            self.send_header(
-                cs.VIEWER_SERVER_HEADER_CONTENT_TYPE, cs.VIEWER_SERVER_CONTENT_TYPE
+            self._send_bytes(
+                status,
+                page.encode(cs.ENCODING_UTF8),
+                cs.VIEWER_SERVER_CONTENT_TYPE,
+                send_body,
             )
+
+        def _send_bytes(
+            self, status: HTTPStatus, body: bytes, content_type: str, send_body: bool
+        ) -> None:
+            self.send_response(status)
+            self.send_header(cs.VIEWER_SERVER_HEADER_CONTENT_TYPE, content_type)
             self.send_header(cs.VIEWER_SERVER_HEADER_CONTENT_LENGTH, str(len(body)))
             # Every load must read the graph again, not a cached copy.
             self.send_header(
@@ -80,7 +97,32 @@ def create_server(host: str, port: int, render: PageRenderer) -> HTTPServer:
 def server_url(server: HTTPServer) -> str:
     address, port = server.server_address[:2]
     host = address.decode() if isinstance(address, bytes | bytearray) else str(address)
-    shown = cs.VIEWER_SERVER_LOCALHOST if host in cs.VIEWER_SERVER_LOOPBACK else host
+    # A server on every interface answers on loopback too, and the browser on
+    # this machine cannot open 0.0.0.0 everywhere.
+    local = cs.VIEWER_SERVER_LOOPBACK | cs.VIEWER_SERVER_ANY_HOST
+    shown = cs.VIEWER_SERVER_LOCALHOST if host in local else host
     if ":" in shown:
         shown = cs.VIEWER_SERVER_IPV6_HOST.format(host=shown)
     return cs.VIEWER_SERVER_URL.format(host=shown, port=port)
+
+
+def lan_urls(server: HTTPServer) -> list[str]:
+    """Where another device on the network opens the page, when the server
+    listens on every interface: the machine's LAN address, which can change,
+    and its Bonjour name, which survives that."""
+    address, port = server.server_address[:2]
+    if str(address) not in cs.VIEWER_SERVER_ANY_HOST:
+        return []
+    urls: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(cs.VIEWER_SERVER_ROUTE_PROBE)
+            lan_ip = probe.getsockname()[0]
+        urls.append(cs.VIEWER_SERVER_URL.format(host=lan_ip, port=port))
+    except OSError:
+        # No route (offline): there is no LAN address to show.
+        pass
+    if name := socket.gethostname().split(".")[0]:
+        host = name + cs.VIEWER_SERVER_MDNS_SUFFIX
+        urls.append(cs.VIEWER_SERVER_URL.format(host=host, port=port))
+    return urls
