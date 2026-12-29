@@ -128,6 +128,12 @@ __CGR_APP_HEAD__
   #insights .list { overflow-y: auto; min-height: 0; }
   .nb .meta { margin-left: auto; color: var(--text-3); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .nb.active { background: var(--chip); }
+  /* A selected feature lights the communities it touches, and the reverse. */
+  .relating .nb:not(.related):not(.active) { opacity: .4; }
+  .nb.related .n { color: var(--text); font-weight: 600; }
+  .relating .nb .n { flex-shrink: 0; max-width: 62%; }
+  .relating .nb .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .nb .rel { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--c); color: #0b0b14; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
   #d-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   #d-metrics:empty { display: none; }
   .metric { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); background: var(--bg-2); }
@@ -924,7 +930,68 @@ __CGR_APP_HEAD__
   }
   function syncGroupRows() {
     document.querySelectorAll('.nb[data-group]').forEach((r) => r.classList.toggle('active', r.dataset.group === state.activeGroup));
+    if (relationsReady) syncRelations();
   }
+  // Features (left) and call communities (right) cut the same code two ways.
+  // Selecting one marks the rows on the other side that share its code, with
+  // how many nodes they share, and dims the rest.
+  var relationsReady = false;
+  function communitiesOf(ids) {
+    const counts = new Map();
+    ids.forEach((id) => { const n = byId.get(id); if (n && n.cm != null) counts.set('cm:' + n.cm, (counts.get('cm:' + n.cm) || 0) + 1); });
+    return counts;
+  }
+  function featuresOf(ids) {
+    const counts = new Map();
+    ids.forEach((id) => (featureOfNode.get(id) || []).forEach((w) => counts.set('feature:' + w, (counts.get('feature:' + w) || 0) + 1)));
+    return counts;
+  }
+  function syncRelations() {
+    const g = state.activeGroup || '';
+    document.querySelectorAll('.nb .rel').forEach((e) => e.remove());
+    document.querySelectorAll('.nb.related').forEach((r) => r.classList.remove('related'));
+    document.querySelectorAll('.relating').forEach((p) => p.classList.remove('relating'));
+    document.querySelectorAll('.more[data-label]').forEach((m) => { m.textContent = m.dataset.label; });
+    [$('features'), $('i-communities')].forEach(restoreOrder);
+    let target = null, counts = null;
+    if (g.startsWith('feature:') && INSIGHTS) {
+      target = $('i-communities'); counts = communitiesOf(features.get(g.slice(8)) || []);
+    } else if (g.startsWith('cm:')) {
+      target = $('features'); counts = featuresOf(communityMembers(Number(g.slice(3))));
+    }
+    if (!target || !counts || !counts.size) return;
+    target.classList.add('relating');
+    target.querySelectorAll('.nb[data-group]').forEach((row) => {
+      const n = counts.get(row.dataset.group);
+      if (!n) return;
+      row.classList.add('related');
+      const b = document.createElement('span'); b.className = 'rel'; b.textContent = fmt(n);
+      b.title = fmt(n) + ' nodes shared';
+      row.querySelector('.n').after(b);
+    });
+    // Marked rows move to the top, biggest share first, so none sit below
+    // the fold; communities too small to have a row are counted on "+ N smaller".
+    const rows = [...target.querySelectorAll('.nb[data-group]')];
+    rows.forEach((r, i) => { if (r.dataset.order == null) r.dataset.order = i; });
+    const tail = target.querySelector('.more');
+    rows.sort((a, b) => (counts.get(b.dataset.group) || 0) - (counts.get(a.dataset.group) || 0) || a.dataset.order - b.dataset.order)
+      .forEach((r) => target.insertBefore(r, tail));
+    const shown = new Set(rows.map((r) => r.dataset.group));
+    const hidden = [...counts.keys()].filter((k) => !shown.has(k)).length;
+    if (tail && hidden) {
+      if (!tail.dataset.label) tail.dataset.label = tail.textContent;
+      tail.textContent = tail.dataset.label + ' · ' + hidden + ' of them also touched';
+    }
+    target.scrollTop = 0;
+  }
+  function restoreOrder(list) {
+    if (!list) return;
+    const tail = list.querySelector('.more');
+    [...list.querySelectorAll('.nb[data-group]')].filter((r) => r.dataset.order != null)
+      .sort((a, b) => a.dataset.order - b.dataset.order).forEach((r) => list.insertBefore(r, tail));
+  }
+  const topOf = (counts, k) => [...counts].sort((a, b) => b[1] - a[1]).slice(0, k);
+  const listOf = (items, more) => items.join(', ') + (more > 0 ? ' (+' + fmt(more) + ' more)' : '');
   function listRow(color, name, meta, title) {
     const row = document.createElement('div'); row.className = 'nb'; row.style.setProperty('--c', color); row.title = title || name;
     const dot = document.createElement('span'); dot.className = 'dot';
@@ -932,6 +999,23 @@ __CGR_APP_HEAD__
     row.append(dot, nm);
     if (meta) { const m = document.createElement('span'); m.className = 'meta'; m.textContent = meta; row.append(m); }
     return row;
+  }
+  // What a community is made of: its folder, its files, its most central
+  // functions (PageRank) and the features its code belongs to.
+  function communityTitle(c) {
+    const ids = [...communityMembers(c.id)];
+    const files = new Map();
+    ids.forEach((id) => { const p = pathOf(byId.get(id)); if (p) files.set(p, (files.get(p) || 0) + 1); });
+    const central = ids.map((id) => byId.get(id)).sort((a, b) => (b.pr || 0) - (a.pr || 0)).slice(0, 6).map((n) => n.name);
+    const lines = ['community ' + c.id + ': ' + fmt(c.size) + ' functions that call each other',
+      c.folder_pct + '% in ' + c.folder,
+      'Files: ' + listOf(topOf(files, 5).map(([f, n]) => f + ' (' + n + ')'), files.size - 5),
+      'Central: ' + central.join(', ')];
+    if (relationsReady) {
+      const feats = featuresOf(ids);
+      if (feats.size) lines.push('Features: ' + listOf(topOf(feats, 5).map(([k, n]) => k.slice(8) + ' (' + n + ')'), feats.size - 5));
+    }
+    return lines.join('\n');
   }
   function setColorByCommunity(on) {
     state.colorByCommunity = on;
@@ -1079,6 +1163,22 @@ __CGR_APP_HEAD__
       featureOfNode.get(n.id).push(w);
     });
   });
+  // Why a feature exists: the app files whose paths name it, the functions
+  // and classes named after it, and the call communities its code is in.
+  function featureTitle(w) {
+    const ids = features.get(w), files = [...(filesByWord.get(w) || [])];
+    const named = [...ids].map((id) => byId.get(id))
+      .filter((n) => !CONTAINER_LABELS.has(n.label) && !/\.[a-z]+$/i.test(n.name) && wordsOf(n.name).includes(w))
+      .sort((a, b) => b.degree - a.degree);
+    const lines = [w + ': ' + fmt(ids.size) + ' nodes in ' + (featurePlaces(ids) || 'the repo'),
+      'Named by files: ' + listOf(files.slice(0, 6), files.length - 6)];
+    if (named.length) lines.push('Named code: ' + listOf(named.slice(0, 6).map((n) => n.name), named.length - 6));
+    if (INSIGHTS) {
+      const cms = communitiesOf(ids);
+      if (cms.size) lines.push('Communities: ' + listOf(topOf(cms, 5).map(([k, n]) => k.slice(3) + ' (' + n + ')'), cms.size - 5));
+    }
+    return lines.join('\n');
+  }
   const featurePlaces = (ids) => [...new Set([...ids].map((id) => (pathById.get(id) || '').split('/')[0]).filter(Boolean))].slice(0, 3).join(' · ');
 
   // ---- Feature map ----
@@ -1222,11 +1322,13 @@ __CGR_APP_HEAD__
     featureWords.forEach((w) => {
       const ids = features.get(w);
       const row = listRow(nodeColor('scope:' + w), w, fmt(ids.size), featurePlaces(ids));
+      row.title = featureTitle(w);
       row.dataset.group = 'feature:' + w;
       row.onclick = () => { state.fromMap = false; openFeature(w); };
       $('features').append(row);
     });
     $('feature-map-open').onclick = () => toggleMap(true);
+    relationsReady = true;
     $('t-map').onclick = () => toggleMap();
     $('map-back').onclick = () => { if (!mapPending) toggleMap(true); };
     if (!viewFiles.size) { $('views-section').hidden = true; $('views-divider').hidden = true; }
@@ -1237,6 +1339,12 @@ __CGR_APP_HEAD__
     });
     document.querySelectorAll('.scope-clear').forEach((b) => { b.onclick = () => { if (state.activeGroup) showGroup(state.activeGroup, null); }; });
   }
+  // Community tooltips need the file and feature lookups, built after the
+  // insights panel, so they are written here.
+  if (INSIGHTS) document.querySelectorAll('#i-communities .nb[data-group]').forEach((row) => {
+    const c = INSIGHTS.communities.find((x) => 'cm:' + x.id === row.dataset.group);
+    if (c) row.title = communityTitle(c);
+  });
 
   // ---- Toolbar ----
   const legendBtn = $('t-legend');
