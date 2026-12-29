@@ -571,7 +571,11 @@ __CGR_APP_HEAD__
   // is kept aside and comes back when the neighbourhood is left.
   let wholeGraphPositions = null, laidOutIsolate = null, mapLaidOut = false;
   function rebuild(recenter) {
-    if (recenter) { recenterAfterLayout = true; userMoved = false; layoutDone = false; }
+    if (recenter) userMoved = false;
+    if (recenter && !state.map) {
+      recenterAfterLayout = true; userMoved = false; layoutDone = false;
+      clearTimeout(layoutTimer); layoutTimer = setTimeout(finishLayout, LAYOUT_TIMEOUT_MS);
+    }
     orb.data.getNodePositions().forEach((p) => { if (p.x != null) positions.set(p.id, { x: p.x, y: p.y }); });
     if (state.isolate && state.isolate !== laidOutIsolate) {
       if (!wholeGraphPositions) wholeGraphPositions = new Map(positions);
@@ -658,18 +662,20 @@ __CGR_APP_HEAD__
   let lastStepFit = 0;
   // The force layout can creep at 99% for minutes after it has visibly
   // settled; from then on it counts as done, so the loader clears.
-  let layoutDone = false, frozeLayout = false;
+  let layoutDone = false, mapPending = false, layoutTimer = null;
+  const LAYOUT_DONE_AT = 0.98, LAYOUT_TIMEOUT_MS = 20000;
   function finishLayout() {
     if (layoutDone) return;
-    layoutDone = true;
+    layoutDone = true; clearTimeout(layoutTimer);
     $('loader').classList.add('done');
     scheduleNames();
     if (recenterAfterLayout) { recenterAfterLayout = false; if (!userMoved) fitView(); }
+    if (mapPending) toggleMap(true);
   }
   orb.events.on(Orb.OrbEventType.SIMULATION_STEP, (e) => {
     if (state.map) return;
     const progress = e.progress || 0;
-    if (progress >= 0.99) { finishLayout(); return; }
+    if (progress >= LAYOUT_DONE_AT) { finishLayout(); return; }
     if (!layoutDone) $('loader-text').textContent = 'Laying out the graph… ' + Math.round(progress * 100) + '%';
     const now = Date.now();
     if (now - lastStepFit > 500) { lastStepFit = now; if (recenterAfterLayout && !userMoved) fitView(); scheduleNames(); }
@@ -1155,11 +1161,14 @@ __CGR_APP_HEAD__
     $('map-back').hidden = !(state.fromMap && !state.map && state.activeGroup && state.activeGroup.startsWith('feature:'));
   }
   function toggleMap(on) {
-    const want = on === undefined ? !state.map : on;
+    const want = on === undefined ? !(state.map || mapPending) : on;
+    if (!want && mapPending && !state.map) { mapPending = false; syncMapUi(); return; }
     // A code-graph layout still running would keep moving nodes after the
     // map replaces them, so it is stopped where it is first.
-    if (want && !state.map && !layoutDone) { orb.fixNodes(); frozeLayout = true; layoutDone = true; $('loader').classList.add('done'); }
-    if (!want && state.map && frozeLayout) { frozeLayout = false; setTimeout(() => orb.releaseNodes(), 0); }
+    // Orb keeps placing nodes until its force layout ends, and would move
+    // the map's discs too; the map opens once the code graph has settled.
+    if (want && !state.map && !layoutDone) { mapPending = true; $('t-map').setAttribute('aria-pressed', 'true'); return; }
+    mapPending = false;
     state.map = want; state.fromMap = false;
     state.selected = null; state.focus = null; state.isolate = null; state.activeGroup = null;
     syncGroupRows(); $('details').classList.remove('open');
@@ -1167,7 +1176,7 @@ __CGR_APP_HEAD__
     rebuild(true);
     // The ring layout lands after the first frame, so fit again once it has.
     // Orb also animates its own fit when the layout type changes; this one wins.
-    [120, 650].forEach((ms) => setTimeout(() => { if (state.map) fitView(); }, ms));
+    [120, 650].forEach((ms) => setTimeout(() => { if (!userMoved) fitView(); }, ms));
   }
   function openFeature(word) {
     const ids = features.get(word);
